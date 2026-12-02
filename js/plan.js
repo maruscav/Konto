@@ -85,9 +85,9 @@ function planLatestMonth() {
 
 async function loadPlan() {
   const [{ data: s }, { data: e }, { data: ch }] = await Promise.all([
-    sb.from('invest_plan_settings').select('*').eq('user_id', uid()).maybeSingle(),
-    sb.from('invest_plan_entries').select('*').eq('user_id', uid()),
-    sb.from('invest_plan_changes').select('*').eq('user_id', uid()).order('from_date')
+    db.from('invest_plan_settings').select('*').eq('user_id', uid()).maybeSingle(),
+    db.from('invest_plan_entries').select('*').eq('user_id', uid()),
+    db.from('invest_plan_changes').select('*').eq('user_id', uid()).order('from_date')
   ]);
   plan.settings = s || null;
   plan.changes = ch || [];
@@ -135,7 +135,7 @@ planEl('plan-save-btn').addEventListener('click', async () => {
     hint.textContent = 'Enter an amount, both returns and a start date.';
     return;
   }
-  const { error } = await sb.from('invest_plan_settings').upsert(row, { onConflict: 'user_id' });
+  const { error } = await db.from('invest_plan_settings').upsert(row, { onConflict: 'user_id' });
   if (error) { hint.textContent = 'Could not save: ' + error.message; return; }
   plan.settings = row;
   hint.textContent = 'Saved.';
@@ -150,7 +150,7 @@ async function savePlanEntry(n, patch) {
   // Entering both values ticks the month as done, unless the caller set done itself.
   if (patch.done === undefined && next.actual_sxr8 != null && next.actual_vwce != null) next.done = true;
   plan.entries[n] = next;
-  const { error } = await sb.from('invest_plan_entries').upsert({
+  const { error } = await db.from('invest_plan_entries').upsert({
     user_id: uid(),
     month_index: n,
     done: next.done,
@@ -188,7 +188,7 @@ function renderPlanChanges() {
 }
 
 async function addPlanChange(fromDate, amount) {
-  const { data, error } = await sb.from('invest_plan_changes')
+  const { data, error } = await db.from('invest_plan_changes')
     .insert({ user_id: uid(), from_date: fromDate, amount })
     .select().single();
   if (error) { alert('Could not save the change: ' + error.message); return; }
@@ -200,7 +200,7 @@ async function addPlanChange(fromDate, amount) {
 async function removePlanChange(id) {
   const c = plan.changes.find((x) => x.id === id);
   if (!c) return;
-  const { error } = await sb.from('invest_plan_changes').delete().eq('id', id);
+  const { error } = await db.from('invest_plan_changes').delete().eq('id', id);
   if (error) { alert('Could not remove the change: ' + error.message); return; }
   plan.changes = plan.changes.filter((x) => x.id !== id);
   renderPlan();
