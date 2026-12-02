@@ -66,7 +66,7 @@ async function initAuth() {
   sb.auth.onAuthStateChange((_event, s) => {
     session = s;
     if (session) { document.getElementById('auth-screen').style.display = 'none'; proceedAfterAuth(); }
-    else { document.getElementById('auth-screen').style.display = 'flex'; document.getElementById('lock-screen').style.display = 'none'; document.getElementById('app-shell').style.display = 'none'; }
+    else { vaultForget(); vHide(); document.getElementById('auth-screen').style.display = 'flex'; document.getElementById('lock-screen').style.display = 'none'; document.getElementById('app-shell').style.display = 'none'; }
   });
   if (session) { document.getElementById('auth-screen').style.display = 'none'; await proceedAfterAuth(); }
 
@@ -96,6 +96,22 @@ async function initAuth() {
   document.getElementById('register-biometric-btn').addEventListener('click', registerBiometric);
 }
 
+let enterAppPromise = null;
+
+// Biometric lock passed: ask for the encryption passphrase if needed, then open the app.
+function enterApp() {
+  if (enterAppPromise) return enterAppPromise;
+  enterAppPromise = (async () => {
+    try {
+      await vaultGate();
+      document.getElementById('lock-screen').style.display = 'none';
+      document.getElementById('app-shell').style.display = 'flex';
+      await loadAll();
+    } finally { enterAppPromise = null; }
+  })();
+  return enterAppPromise;
+}
+
 async function proceedAfterAuth() {
   await loadWebauthnCredentials();
   const needsUnlock = state.webauthnCredentials.length > 0 && sessionStorage.getItem('biometric-verified') !== '1';
@@ -103,9 +119,7 @@ async function proceedAfterAuth() {
     document.getElementById('app-shell').style.display = 'none';
     document.getElementById('lock-screen').style.display = 'flex';
   } else {
-    document.getElementById('lock-screen').style.display = 'none';
-    document.getElementById('app-shell').style.display = 'flex';
-    loadAll();
+    await enterApp();
   }
 }
 
@@ -206,9 +220,7 @@ async function unlockWithBiometric() {
     });
     if (assertion) {
       sessionStorage.setItem('biometric-verified', '1');
-      document.getElementById('lock-screen').style.display = 'none';
-      document.getElementById('app-shell').style.display = 'flex';
-      loadAll();
+      enterApp();
     }
   } catch (err) {
     msg.textContent = "Verification failed or was cancelled.";
@@ -223,43 +235,43 @@ async function loadAll() {
 }
 
 async function loadNoteAccounts() {
-  const { data } = await sb.from('notes_accounts').select('*').eq('user_id', uid()).order('sort_order');
+  const { data } = await db.from('notes_accounts').select('*').eq('user_id', uid()).order('sort_order');
   state.noteAccounts = data || [];
 }
 
 async function loadPension() {
   await Promise.all(PENSIONS.map(async (cfg) => {
-    const { data } = await sb.from(cfg.table).select('*').eq('user_id', uid()).order('transaction_date');
+    const { data } = await db.from(cfg.table).select('*').eq('user_id', uid()).order('transaction_date');
     state[cfg.key] = data || [];
   }));
 }
 
 async function loadSettings() {
-  const { data } = await sb.from('settings').select('*').eq('user_id', uid()).maybeSingle();
+  const { data } = await db.from('settings').select('*').eq('user_id', uid()).maybeSingle();
   if (data) state.rate = Number(data.eur_ron_rate);
-  else await sb.from('settings').upsert({ user_id: uid(), eur_ron_rate: state.rate });
+  else await db.from('settings').upsert({ user_id: uid(), eur_ron_rate: state.rate });
 }
 
 async function loadBrokers() {
-  const { data } = await sb.from('brokers').select('*').eq('user_id', uid()).order('sort_order');
+  const { data } = await db.from('brokers').select('*').eq('user_id', uid()).order('sort_order');
   state.brokers = data || [];
 }
 
 async function loadCash() {
-  const { data } = await sb.from('cash_accounts').select('*').eq('user_id', uid()).order('sort_order');
+  const { data } = await db.from('cash_accounts').select('*').eq('user_id', uid()).order('sort_order');
   state.cash = data || [];
 }
 
 async function loadIncome() {
-  const { data } = await sb.from('monthly_income').select('*').eq('user_id', uid()).eq('year', state.year);
+  const { data } = await db.from('monthly_income').select('*').eq('user_id', uid()).eq('year', state.year);
   state.income = {};
   (data || []).forEach(r => state.income[r.month] = Number(r.income));
 }
 
 async function loadCategoriesAndSpending() {
-  const { data: cats } = await sb.from('spending_categories').select('*').eq('user_id', uid()).order('sort_order');
+  const { data: cats } = await db.from('spending_categories').select('*').eq('user_id', uid()).order('sort_order');
   state.categories = cats || [];
-  const { data: entries } = await sb.from('spending_entries').select('*').eq('user_id', uid()).eq('year', state.year);
+  const { data: entries } = await db.from('spending_entries').select('*').eq('user_id', uid()).eq('year', state.year);
   state.spending = {};
   state.notes = {};
   state.categories.forEach(c => { state.spending[c.id] = {}; state.notes[c.id] = {}; });
@@ -272,12 +284,12 @@ async function loadCategoriesAndSpending() {
 }
 
 async function loadNetWorthSnapshots() {
-  const { data } = await sb.from('net_worth_snapshots').select('*').eq('user_id', uid()).order('snapshot_date');
+  const { data } = await db.from('net_worth_snapshots').select('*').eq('user_id', uid()).order('snapshot_date');
   state.netWorth = data || [];
 }
 
 async function loadBrokerSnapshots() {
-  const { data } = await sb.from('broker_snapshots').select('*').eq('user_id', uid()).order('snapshot_date');
+  const { data } = await db.from('broker_snapshots').select('*').eq('user_id', uid()).order('snapshot_date');
   state.brokerSnapshots = data || [];
 }
 
@@ -288,9 +300,9 @@ async function loadDashboardData() {
   if (prevMonth === 0) { prevMonth = 12; prevYear -= 1; }
   const years = curYear === prevYear ? [curYear] : [curYear, prevYear];
 
-  const { data: incomeRows } = await sb.from('monthly_income').select('*').eq('user_id', uid()).in('year', years);
-  const { data: catRows } = await sb.from('spending_categories').select('*').eq('user_id', uid());
-  const { data: entryRows } = await sb.from('spending_entries').select('*').eq('user_id', uid()).in('year', years);
+  const { data: incomeRows } = await db.from('monthly_income').select('*').eq('user_id', uid()).in('year', years);
+  const { data: catRows } = await db.from('spending_categories').select('*').eq('user_id', uid());
+  const { data: entryRows } = await db.from('spending_entries').select('*').eq('user_id', uid()).in('year', years);
 
   const curIncome = (incomeRows || []).find(r => r.year === curYear && r.month === curMonth)?.income || 0;
   const prevIncome = (incomeRows || []).find(r => r.year === prevYear && r.month === prevMonth)?.income || 0;
@@ -303,24 +315,7 @@ async function loadDashboardData() {
   });
   const curExpenses = Object.values(curByCat).reduce((a, b) => a + b, 0);
 
-  const [{ data: recentSpend }, { data: recentCash }, { data: recentBrokers }, { data: recentIncome }] = await Promise.all([
-    sb.from('spending_entries').select('*, spending_categories(name)').eq('user_id', uid()).order('updated_at', { ascending: false }).limit(6),
-    sb.from('cash_accounts').select('*').eq('user_id', uid()).order('updated_at', { ascending: false }).limit(6),
-    sb.from('brokers').select('*').eq('user_id', uid()).order('updated_at', { ascending: false }).limit(6),
-    sb.from('monthly_income').select('*').eq('user_id', uid()).order('updated_at', { ascending: false }).limit(6)
-  ]);
-
-  const activity = [];
-  (recentSpend || []).forEach(e => {
-    if (Number(e.amount) === 0 && !e.note) return;
-    activity.push({ icon: '💳', title: `${escapeHtml(e.spending_categories?.name || 'Spending')} — ${MONTHS[e.month - 1]} ${e.year}`, time: e.updated_at, amount: Number(e.amount) });
-  });
-  (recentCash || []).forEach(c => activity.push({ icon: '🏦', title: `${escapeHtml(c.name)} updated`, time: c.updated_at, amount: Number(c.amount) }));
-  (recentBrokers || []).forEach(b => activity.push({ icon: '📈', title: `${escapeHtml(b.name)} updated`, time: b.updated_at, amount: Number(b.valoare_port) }));
-  (recentIncome || []).forEach(i => activity.push({ icon: '💰', title: `Income — ${MONTHS[i.month - 1]} ${i.year}`, time: i.updated_at, amount: Number(i.income) }));
-  activity.sort((a, b) => new Date(b.time) - new Date(a.time));
-
-  state.dashboard = { curYear, curMonth, prevYear, prevMonth, curIncome, prevIncome, curByCat, prevByCat, curExpenses, categories: catRows || [], activity: activity.slice(0, 8) };
+  state.dashboard = { curYear, curMonth, prevYear, prevMonth, curIncome, prevIncome, curByCat, prevByCat, curExpenses, categories: catRows || [] };
 }
 
 // ---------------- Derived values ----------------
@@ -434,11 +429,11 @@ function renderNoteAccounts() {
         let val = e.target.value;
         if (field === 'amount') val = parseFloat(val) || 0;
         n[field] = val;
-        await sb.from('notes_accounts').update({ [field]: val, updated_at: new Date().toISOString() }).eq('id', n.id);
+        await db.from('notes_accounts').update({ [field]: val, updated_at: new Date().toISOString() }).eq('id', n.id);
       });
     });
     tr.querySelector('.icon-btn').addEventListener('click', async () => {
-      await sb.from('notes_accounts').delete().eq('id', n.id);
+      await db.from('notes_accounts').delete().eq('id', n.id);
       state.noteAccounts = state.noteAccounts.filter(x => x.id !== n.id);
       renderNoteAccounts();
     });
@@ -474,7 +469,7 @@ function renderSummary() {
     tr.querySelector('input').addEventListener('change', async (e) => {
       const val = parseFloat(e.target.value) || 0;
       state.income[m] = val;
-      await sb.from('monthly_income').upsert({ user_id: uid(), year: state.year, month: m, income: val, updated_at: new Date().toISOString() }, { onConflict: 'user_id,year,month' });
+      await db.from('monthly_income').upsert({ user_id: uid(), year: state.year, month: m, income: val, updated_at: new Date().toISOString() }, { onConflict: 'user_id,year,month' });
       renderSummary();
     });
     tbody.appendChild(tr);
@@ -531,20 +526,20 @@ function renderPortfolio() {
         let val = e.target.value;
         if (field === 'investitie' || field === 'valoare_port') val = parseFloat(val) || 0;
         b[field] = val;
-        await sb.from('brokers').update({ [field]: val, updated_at: new Date().toISOString() }).eq('id', b.id);
+        await db.from('brokers').update({ [field]: val, updated_at: new Date().toISOString() }).eq('id', b.id);
         renderPortfolio();
         if (field === 'investitie' || field === 'valoare_port') {
           const label = field === 'investitie' ? 'Investitie' : 'Valoare port';
           showUndoToast(`${b.name}: ${label} changed to ${fmt(val)}`, async () => {
             b[field] = oldVal;
-            await sb.from('brokers').update({ [field]: oldVal, updated_at: new Date().toISOString() }).eq('id', b.id);
+            await db.from('brokers').update({ [field]: oldVal, updated_at: new Date().toISOString() }).eq('id', b.id);
             renderPortfolio();
           });
         }
       });
     });
     tr.querySelector('.icon-btn').addEventListener('click', async () => {
-      await sb.from('brokers').delete().eq('id', b.id);
+      await db.from('brokers').delete().eq('id', b.id);
       state.brokers = state.brokers.filter(x => x.id !== b.id);
       renderPortfolio();
     });
@@ -581,12 +576,12 @@ function renderPortfolio() {
         let val = e.target.value;
         if (field === 'amount') val = parseFloat(val) || 0;
         c[field] = val;
-        await sb.from('cash_accounts').update({ [field]: val, updated_at: new Date().toISOString() }).eq('id', c.id);
+        await db.from('cash_accounts').update({ [field]: val, updated_at: new Date().toISOString() }).eq('id', c.id);
         renderPortfolio();
       });
     });
     tr.querySelector('.icon-btn').addEventListener('click', async () => {
-      await sb.from('cash_accounts').delete().eq('id', c.id);
+      await db.from('cash_accounts').delete().eq('id', c.id);
       state.cash = state.cash.filter(x => x.id !== c.id);
       renderPortfolio();
     });
@@ -606,7 +601,7 @@ async function snapshotNetWorth(totalEUR) {
   if (lastSnapshotValue !== null && Math.abs(lastSnapshotValue - totalEUR) < 0.005) return;
   lastSnapshotValue = totalEUR;
   const today = new Date().toISOString().slice(0, 10);
-  const { data } = await sb.from('net_worth_snapshots')
+  const { data } = await db.from('net_worth_snapshots')
     .upsert({ user_id: uid(), snapshot_date: today, total_eur: totalEUR }, { onConflict: 'user_id,snapshot_date' })
     .select().single();
   if (data) {
@@ -625,7 +620,7 @@ async function snapshotBrokerHistory() {
     const key = `${b.investitie}|${b.valoare_port}|${b.currency}`;
     if (lastBrokerSnapshot[b.id] === key) continue;
     lastBrokerSnapshot[b.id] = key;
-    const { data } = await sb.from('broker_snapshots')
+    const { data } = await db.from('broker_snapshots')
       .upsert({
         user_id: uid(), broker_id: b.id, snapshot_date: today,
         currency: b.currency, investitie: b.investitie, valoare_port: b.valoare_port
@@ -677,17 +672,17 @@ function renderSpending() {
         const val = parseFloat(e.target.value) || 0;
         if (!state.spending[cat.id]) state.spending[cat.id] = {};
         state.spending[cat.id][m] = val;
-        await sb.from('spending_entries').upsert({ user_id: uid(), category_id: cat.id, year: state.year, month: m, amount: val, updated_at: new Date().toISOString() }, { onConflict: 'user_id,category_id,year,month' });
+        await db.from('spending_entries').upsert({ user_id: uid(), category_id: cat.id, year: state.year, month: m, amount: val, updated_at: new Date().toISOString() }, { onConflict: 'user_id,category_id,year,month' });
         renderSpending();
         renderSummary();
       });
     });
     tr.querySelector('input[data-field="catname"]').addEventListener('change', async (e) => {
       cat.name = e.target.value;
-      await sb.from('spending_categories').update({ name: cat.name }).eq('id', cat.id);
+      await db.from('spending_categories').update({ name: cat.name }).eq('id', cat.id);
     });
     tr.querySelector('.icon-btn').addEventListener('click', async () => {
-      await sb.from('spending_categories').delete().eq('id', cat.id);
+      await db.from('spending_categories').delete().eq('id', cat.id);
       state.categories = state.categories.filter(x => x.id !== cat.id);
       delete state.spending[cat.id];
       renderSpending();
@@ -749,7 +744,7 @@ document.getElementById('quick-add-btn')?.addEventListener('click', async () => 
   state.spending[catId][month] = newAmount;
   state.notes[catId][month] = newNote;
 
-  await sb.from('spending_entries').upsert({
+  await db.from('spending_entries').upsert({
     user_id: uid(), category_id: catId, year: state.year, month,
     amount: newAmount, note: newNote, updated_at: new Date().toISOString()
   }, { onConflict: 'user_id,category_id,year,month' });
@@ -1049,13 +1044,13 @@ function renderPensionFor(cfg) {
         if (field !== 'transaction_date') val = parseFloat(val) || 0;
         const oldVal = p[field];
         p[field] = val;
-        const { error } = await sb.from(cfg.table).update({ [field]: val, updated_at: new Date().toISOString() }).eq('id', p.id);
+        const { error } = await db.from(cfg.table).update({ [field]: val, updated_at: new Date().toISOString() }).eq('id', p.id);
         if (error) { p[field] = oldVal; alert('Could not save — check for a duplicate date.'); }
         renderPensionFor(cfg);
       });
     });
     tr.querySelector('.icon-btn').addEventListener('click', async () => {
-      await sb.from(cfg.table).delete().eq('id', p.id);
+      await db.from(cfg.table).delete().eq('id', p.id);
       state[cfg.key] = state[cfg.key].filter(x => x.id !== p.id);
       renderPensionFor(cfg);
     });
@@ -1350,7 +1345,7 @@ function openNotePopover(anchor, catId, month) {
     const val = textarea.value.trim();
     if (!state.notes[catId]) state.notes[catId] = {};
     state.notes[catId][month] = val;
-    await sb.from('spending_entries').upsert(
+    await db.from('spending_entries').upsert(
       { user_id: uid(), category_id: catId, year: state.year, month: month, note: val, updated_at: new Date().toISOString() },
       { onConflict: 'user_id,category_id,year,month' }
     );
@@ -1373,17 +1368,17 @@ function openNotePopover(anchor, catId, month) {
 // ---------------- Add row handlers ----------------
 
 document.getElementById('add-broker-btn').addEventListener('click', async () => {
-  const { data, error } = await sb.from('brokers').insert({ user_id: uid(), name: 'New broker', currency: 'RON', investitie: 0, valoare_port: 0, sort_order: state.brokers.length }).select().single();
+  const { data, error } = await db.from('brokers').insert({ user_id: uid(), name: 'New broker', currency: 'RON', investitie: 0, valoare_port: 0, sort_order: state.brokers.length }).select().single();
   if (!error) { state.brokers.push(data); renderPortfolio(); }
 });
 
 document.getElementById('add-cash-btn').addEventListener('click', async () => {
-  const { data, error } = await sb.from('cash_accounts').insert({ user_id: uid(), name: 'New account', currency: 'RON', amount: 0, sort_order: state.cash.length }).select().single();
+  const { data, error } = await db.from('cash_accounts').insert({ user_id: uid(), name: 'New account', currency: 'RON', amount: 0, sort_order: state.cash.length }).select().single();
   if (!error) { state.cash.push(data); renderPortfolio(); }
 });
 
 document.getElementById('add-category-btn').addEventListener('click', async () => {
-  const { data, error } = await sb.from('spending_categories').insert({ user_id: uid(), name: 'New category', sort_order: state.categories.length }).select().single();
+  const { data, error } = await db.from('spending_categories').insert({ user_id: uid(), name: 'New category', sort_order: state.categories.length }).select().single();
   if (!error) { state.categories.push(data); state.spending[data.id] = {}; renderSpending(); }
 });
 
@@ -1392,7 +1387,7 @@ document.getElementById('add-category-btn').addEventListener('click', async () =
 document.getElementById('save-rate-btn').addEventListener('click', async () => {
   const val = parseFloat(document.getElementById('rate-input-settings').value) || state.rate;
   state.rate = val;
-  await sb.from('settings').upsert({ user_id: uid(), eur_ron_rate: val, updated_at: new Date().toISOString() });
+  await db.from('settings').upsert({ user_id: uid(), eur_ron_rate: val, updated_at: new Date().toISOString() });
   renderAll();
   const hint = document.getElementById('rate-save-hint');
   hint.textContent = 'Saved.'; setTimeout(() => hint.textContent = '', 1500);
@@ -1444,6 +1439,7 @@ document.getElementById('delete-account-btn').addEventListener('click', showDele
 
 async function deleteAccount(msg) {
   try {
+    await vaultDestroyRemote();
     const { error } = await sb.rpc('delete_user');
     if (error) throw error;
     if (msg) msg.textContent = 'Account deleted. Signing out...';
@@ -1474,8 +1470,8 @@ async function exportToExcel() {
   hint.textContent = 'Preparing...';
   try {
     const [{ data: inc }, { data: ent }] = await Promise.all([
-      sb.from('monthly_income').select('*').eq('user_id', uid()).order('year').order('month'),
-      sb.from('spending_entries').select('*').eq('user_id', uid()).order('year').order('month')
+      db.from('monthly_income').select('*').eq('user_id', uid()).order('year').order('month'),
+      db.from('spending_entries').select('*').eq('user_id', uid()).order('year').order('month')
     ]);
     const catName = Object.fromEntries(state.categories.map(c => [c.id, c.name]));
     const brokerName = Object.fromEntries(state.brokers.map(b => [b.id, b.name]));
@@ -1609,7 +1605,7 @@ PENSIONS.forEach((cfg) => {
   if (!btn) { console.error(`Missing button #add-${cfg.key}-btn in index.html`); return; }
   btn.addEventListener('click', async () => {
     const today = new Date().toISOString().slice(0, 10);
-    const { data, error } = await sb.from(cfg.table).insert({ user_id: uid(), transaction_date: today, valoare_neta: 0, activ_personal: 0 }).select().single();
+    const { data, error } = await db.from(cfg.table).insert({ user_id: uid(), transaction_date: today, valoare_neta: 0, activ_personal: 0 }).select().single();
     if (error) { alert('Could not add entry: ' + error.message); return; }
     state[cfg.key].push(data);
     renderPensionFor(cfg);
@@ -1617,6 +1613,6 @@ PENSIONS.forEach((cfg) => {
 });
 
 document.getElementById('add-note-account-btn').addEventListener('click', async () => {
-  const { data, error } = await sb.from('notes_accounts').insert({ user_id: uid(), name: 'New note', currency: 'RON', amount: 0, sort_order: state.noteAccounts.length }).select().single();
+  const { data, error } = await db.from('notes_accounts').insert({ user_id: uid(), name: 'New note', currency: 'RON', amount: 0, sort_order: state.noteAccounts.length }).select().single();
   if (!error) { state.noteAccounts.push(data); renderNoteAccounts(); }
 });
