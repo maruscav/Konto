@@ -3,7 +3,13 @@
 // run (sb, uid, fmt, fmt0, fmtSigned, showUndoToast, chartBaseOptions), so the
 // load order is safe.
 
-const PLAN_MONTHS = 240; // 20 years
+const PLAN_DEFAULT_YEARS = 20;
+let PLAN_MONTHS = PLAN_DEFAULT_YEARS * 12; // set from the saved plan length
+
+function planSetYears(y) {
+  const n = Math.round(Number(y));
+  PLAN_MONTHS = (n >= 1 && n <= 50 ? n : PLAN_DEFAULT_YEARS) * 12;
+}
 const plan = { settings: null, entries: {}, changes: [], year: 1, yearTouched: false, chart: null };
 
 const planIso = (d) =>
@@ -90,6 +96,7 @@ async function loadPlan() {
     db.from('invest_plan_changes').select('*').eq('user_id', uid()).order('from_date')
   ]);
   plan.settings = s || null;
+  planSetYears(s && s.plan_years);
   plan.changes = ch || [];
   plan.entries = {};
   (e || []).forEach((r) => { plan.entries[r.month_index] = r; });
@@ -106,6 +113,7 @@ function fillPlanForm() {
   planEl('plan-start-sxr8').value = s ? Number(s.start_sxr8) : 0;
   planEl('plan-start-vwce').value = s ? Number(s.start_vwce) : 0;
   planEl('plan-start-date').value = s ? s.start_date : defaultStart;
+  planEl('plan-years').value = s && s.plan_years ? s.plan_years : PLAN_DEFAULT_YEARS;
   planEl('plan-paid-sxr8').value = s?.paid_sxr8 ?? '';
   planEl('plan-paid-vwce').value = s?.paid_vwce ?? '';
 }
@@ -127,10 +135,15 @@ planEl('plan-save-btn').addEventListener('click', async () => {
     start_sxr8: parseFloat(planEl('plan-start-sxr8').value) || 0,
     start_vwce: parseFloat(planEl('plan-start-vwce').value) || 0,
     start_date: planEl('plan-start-date').value,
+    plan_years: parseInt(planEl('plan-years').value, 10),
     paid_sxr8: optNum('plan-paid-sxr8'),
     paid_vwce: optNum('plan-paid-vwce'),
     updated_at: new Date().toISOString()
   };
+  if (!(row.plan_years >= 1 && row.plan_years <= 50)) {
+    hint.textContent = 'Plan length must be between 1 and 50 years.';
+    return;
+  }
   if (!(row.monthly_amount >= 0) || isNaN(row.return_sxr8) || isNaN(row.return_vwce) || !row.start_date) {
     hint.textContent = 'Enter an amount, both returns and a start date.';
     return;
@@ -138,6 +151,8 @@ planEl('plan-save-btn').addEventListener('click', async () => {
   const { error } = await db.from('invest_plan_settings').upsert(row, { onConflict: 'user_id' });
   if (error) { hint.textContent = 'Could not save: ' + error.message; return; }
   plan.settings = row;
+  planSetYears(row.plan_years);
+  plan.yearTouched = false;
   hint.textContent = 'Saved.';
   setTimeout(() => { hint.textContent = ''; }, 1500);
   renderPlan();
@@ -235,7 +250,7 @@ function renderPlan() {
 
   const ex = planExpected();
   const startTotal = Number(s.start_sxr8) + Number(s.start_vwce);
-  const doneCount = Object.values(plan.entries).filter((e) => e.done).length;
+  const doneCount = Object.values(plan.entries).filter((e) => e.done && e.month_index <= PLAN_MONTHS).length;
   planEl('plan-progress').textContent = `${doneCount} of ${PLAN_MONTHS} months done`;
   const incNote = plan.changes.map((c) => ` · from ${c.from_date}: ${fmt0(c.amount)} per fund`).join('');
   planEl('plan-rate-note').textContent =
