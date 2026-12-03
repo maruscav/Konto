@@ -292,6 +292,9 @@
             <label>First investing date
               <input type="date" id="plan-start-date"/>
             </label>
+            <label>Plan length (years, 1 to 50)
+              <input type="number" step="1" min="1" max="50" id="plan-years" value="20"/>
+            </label>
             <label>Paid in so far, SXR8 (EUR, optional)
               <input type="number" step="0.01" id="plan-paid-sxr8" placeholder="e.g. 1804"/>
             </label>
@@ -534,7 +537,7 @@
 <script src="js/ui.js?v=2"></script>
 <script src="js/vault.js?v=1"></script>
 <script src="js/vault-ui.js?v=1"></script>
-<script src="js/plan.js?v=3"></script>
+<script src="js/plan.js?v=4"></script>
 <script src="js/app.js?v=7"></script>
 </body>
 </html>
