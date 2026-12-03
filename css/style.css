@@ -939,3 +939,9 @@ table.ledger.wide-plan th:nth-child(2) { text-align: center; width: 56px; }
   border-radius: 10px; padding: 12px 14px; font-size: 13px;
 }
 .vault-warning button { background: none; border: 1px solid var(--line); color: var(--text); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+
+/* ---------- Privacy mode switch (Settings) ---------- */
+.switch-row { display: flex; align-items: center; gap: 10px; font-size: 13.5px; color: var(--text); cursor: pointer; min-height: 44px; }
+.switch-row input { width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; margin: 0; }
+/* When privacy mode is disabled on this device, the eye buttons have nothing to do. */
+html.privacy-off .privacy-toggle-btn { display: none !important; }
