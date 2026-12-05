@@ -719,19 +719,13 @@ function renderQuickAddCategories() {
   sel.innerHTML = MONTHS.map((m, i) => `<option value="${i+1}" ${i+1===curMonth?'selected':''}>${m}</option>`).join('');
 })();
 
-document.getElementById('quick-add-btn')?.addEventListener('click', async () => {
-  const catSel = document.getElementById('quick-add-category');
-  const catId = catSel.value;
-  const catName = catSel.options[catSel.selectedIndex]?.text || 'category';
-  const month = parseInt(document.getElementById('quick-add-month').value);
-  const amountInput = document.getElementById('quick-add-amount');
-  const amount = parseFloat(amountInput.value);
-  const noteInput = document.getElementById('quick-add-note');
-  const noteText = noteInput.value.trim();
-  const hint = document.getElementById('quick-add-hint');
-
-  if (!catId) { hint.textContent = 'Add a category first (in the table below).'; return; }
-  if (!amount || amount <= 0) { hint.textContent = 'Enter an amount greater than 0.'; return; }
+// Shared by the Spending page form and the floating "+" sheet.
+// Returns { error } or { message }.
+async function addQuickSpending(catId, month, amount, noteText) {
+  if (!catId) return { error: 'Add a category first (in the Spending page).' };
+  if (!amount || amount <= 0) return { error: 'Enter an amount greater than 0.' };
+  const cat = state.categories.find(c => c.id === catId);
+  const catName = cat ? cat.name : 'category';
 
   const existingAmount = state.spending[catId]?.[month] || 0;
   const newAmount = existingAmount + amount;
@@ -749,15 +743,122 @@ document.getElementById('quick-add-btn')?.addEventListener('click', async () => 
     amount: newAmount, note: newNote, updated_at: new Date().toISOString()
   }, { onConflict: 'user_id,category_id,year,month' });
 
-  hint.textContent = `Added ${fmt(amount)} to ${catName} (${MONTHS[month-1]}) — new total ${fmt(newAmount)}.`;
-  amountInput.value = '';
-  noteInput.value = '';
-  setTimeout(() => { hint.textContent = ''; }, 4000);
-
   renderSpending();
   renderSummary();
   renderCharts();
   renderDashboard();
+  const undo = async () => {
+    state.spending[catId][month] = existingAmount;
+    state.notes[catId][month] = existingNote;
+    await db.from('spending_entries').upsert({
+      user_id: uid(), category_id: catId, year: state.year, month,
+      amount: existingAmount, note: existingNote, updated_at: new Date().toISOString()
+    }, { onConflict: 'user_id,category_id,year,month' });
+    renderSpending(); renderSummary(); renderCharts(); renderDashboard();
+  };
+  return { message: `Added ${fmt(amount)} to ${escapeHtml(catName)} (${MONTHS[month-1]})`, plainMessage: `Added ${fmt(amount)} to ${catName} (${MONTHS[month-1]}) — new total ${fmt(newAmount)}.`, undo };
+}
+
+document.getElementById('quick-add-btn')?.addEventListener('click', async () => {
+  const amountInput = document.getElementById('quick-add-amount');
+  const noteInput = document.getElementById('quick-add-note');
+  const hint = document.getElementById('quick-add-hint');
+  const res = await addQuickSpending(
+    document.getElementById('quick-add-category').value,
+    parseInt(document.getElementById('quick-add-month').value),
+    parseFloat(amountInput.value),
+    noteInput.value.trim()
+  );
+  hint.textContent = res.error || res.plainMessage;
+  if (res.error) return;
+  amountInput.value = '';
+  noteInput.value = '';
+  setTimeout(() => { hint.textContent = ''; }, 4000);
+});
+
+// ---------------- Floating "+" sheet (mobile) ----------------
+
+const qaSheet = document.getElementById('qa-sheet');
+const qaBackdrop = document.getElementById('qa-backdrop');
+
+function openQuickSheet() {
+  const catSel = document.getElementById('qa-category');
+  catSel.innerHTML = state.categories.map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
+  const last = sessionStorage.getItem('konto-qa-cat');
+  if (last && state.categories.some(c => c.id === last)) catSel.value = last;
+  const monthSel = document.getElementById('qa-month');
+  const cur = new Date().getMonth() + 1;
+  monthSel.innerHTML = MONTHS.map((m, i) => `<option value="${i+1}" ${i+1===cur?'selected':''}>${m}</option>`).join('');
+  document.getElementById('qa-hint').textContent = state.categories.length ? '' : 'Add a category first (in the Spending page).';
+  qaSheet.classList.add('open'); qaBackdrop.classList.add('open');
+  qaSheet.setAttribute('aria-hidden', 'false');
+  document.documentElement.classList.add('drawer-open');
+  document.getElementById('qa-amount').focus();
+}
+
+function closeQuickSheet() {
+  qaSheet.classList.remove('open'); qaBackdrop.classList.remove('open');
+  qaSheet.setAttribute('aria-hidden', 'true');
+  document.documentElement.classList.remove('drawer-open');
+}
+
+document.getElementById('fab-add')?.addEventListener('click', openQuickSheet);
+qaBackdrop?.addEventListener('click', closeQuickSheet);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeQuickSheet(); });
+
+document.getElementById('qa-form')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const hint = document.getElementById('qa-hint');
+  const catId = document.getElementById('qa-category').value;
+  const res = await addQuickSpending(
+    catId,
+    parseInt(document.getElementById('qa-month').value),
+    parseFloat(document.getElementById('qa-amount').value),
+    document.getElementById('qa-note').value.trim()
+  );
+  if (res.error) { hint.textContent = res.error; return; }
+  try { sessionStorage.setItem('konto-qa-cat', catId); } catch (err) {}
+  document.getElementById('qa-amount').value = '';
+  document.getElementById('qa-note').value = '';
+  closeQuickSheet();
+  showUndoToast(res.message, res.undo);
+});
+
+// ---------------- Onboarding checklist (Overview) ----------------
+
+const ONB_HIDDEN_KEY = 'konto-onboarding-hidden';
+
+function renderOnboarding() {
+  const card = document.getElementById('onboarding-card');
+  if (!card) return;
+  let hidden = false;
+  try { hidden = localStorage.getItem(ONB_HIDDEN_KEY) === '1'; } catch (e) {}
+  const hasAccount = state.brokers.length > 0 || state.cash.length > 0;
+  const hasSpending = Object.values(state.spending || {}).some(byMonth => Object.values(byMonth || {}).some(v => Number(v) > 0));
+  const steps = [
+    { done: true, text: 'Protect your data' },
+    { done: hasAccount, text: 'Add a broker or cash account', go: 'view-portfolio' },
+    { done: hasSpending, text: 'Add your first spending', go: 'sheet' }
+  ];
+  if (hidden || steps.every(s => s.done)) { card.style.display = 'none'; return; }
+  card.style.display = '';
+  const box = document.getElementById('onb-steps');
+  box.innerHTML = steps.map((s, i) => `
+    <button type="button" class="onb-step ${s.done ? 'done' : ''}" data-i="${i}" ${s.done ? 'disabled' : ''}>
+      <span class="onb-dot">${s.done ? '&#10003;' : ''}</span><span>${s.text}</span>
+    </button>`).join('');
+  box.querySelectorAll('.onb-step:not(.done)').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const step = steps[Number(btn.dataset.i)];
+      if (step.go === 'sheet') openQuickSheet();
+      else document.querySelector(`.nav-item[data-view="${step.go}"]`)?.click();
+    });
+  });
+}
+
+document.getElementById('onb-hide')?.addEventListener('click', () => {
+  try { localStorage.setItem(ONB_HIDDEN_KEY, '1'); } catch (e) {}
+  document.getElementById('onboarding-card').style.display = 'none';
 });
 
 // ---------------- Mobile spending month filter ----------------
@@ -844,6 +945,7 @@ function renderDashboard() {
       <div class="budget-delta ${dir}">${txt}</div>
     </div>`;
   }).join('');
+  renderOnboarding();
 }
 
 function renderInvestmentsOverview() {
