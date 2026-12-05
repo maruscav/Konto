@@ -781,6 +781,23 @@ document.getElementById('quick-add-btn')?.addEventListener('click', async () => 
 const qaSheet = document.getElementById('qa-sheet');
 const qaBackdrop = document.getElementById('qa-backdrop');
 
+// Keeps the sheet above the on-screen keyboard and inside the visible area, on any phone.
+// visualViewport reports the part of the page that is really visible (keyboard excluded).
+function fitQuickSheet() {
+  const vv = window.visualViewport;
+  const root = document.documentElement.style;
+  if (!vv) { root.setProperty('--kb', '0px'); root.setProperty('--vvh', window.innerHeight + 'px'); return; }
+  const kb = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+  root.setProperty('--kb', kb + 'px');
+  document.documentElement.classList.toggle('kb-open', kb > 80);
+  root.setProperty('--vvh', Math.round(vv.height) + 'px');
+}
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', fitQuickSheet);
+  window.visualViewport.addEventListener('scroll', fitQuickSheet);
+}
+window.addEventListener('orientationchange', () => setTimeout(fitQuickSheet, 300));
+
 function openQuickSheet() {
   const catSel = document.getElementById('qa-category');
   catSel.innerHTML = state.categories.map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
@@ -793,16 +810,23 @@ function openQuickSheet() {
   qaSheet.classList.add('open'); qaBackdrop.classList.add('open');
   qaSheet.setAttribute('aria-hidden', 'false');
   document.documentElement.classList.add('drawer-open');
+  fitQuickSheet();
   document.getElementById('qa-amount').focus();
+  setTimeout(fitQuickSheet, 350);
 }
 
 function closeQuickSheet() {
   qaSheet.classList.remove('open'); qaBackdrop.classList.remove('open');
   qaSheet.setAttribute('aria-hidden', 'true');
   document.documentElement.classList.remove('drawer-open');
+  document.documentElement.style.setProperty('--kb', '0px');
+  document.documentElement.classList.remove('kb-open');
 }
 
 document.getElementById('fab-add')?.addEventListener('click', openQuickSheet);
+document.getElementById('qa-amount')?.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); document.getElementById('qa-note').focus(); }
+});
 qaBackdrop?.addEventListener('click', closeQuickSheet);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeQuickSheet(); });
 
