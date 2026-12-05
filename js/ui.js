@@ -134,3 +134,30 @@ document.querySelectorAll('#sidebar .sidebar-footer button').forEach((btn) => {
   if (btn.classList.contains('privacy-toggle-btn') || btn.classList.contains('theme-toggle-btn')) return;
   btn.addEventListener('click', () => closeDrawer());
 });
+
+// ---------------- Bottom tab bar (mobile) ----------------
+// Tabs reuse the sidebar items, so page switching stays in one place (app.js).
+
+const tabBtns = document.querySelectorAll('#bottom-bar .tab-btn[data-view]');
+const tabMore = document.getElementById('tab-more');
+const MAIN_VIEWS = Array.from(tabBtns).map((b) => b.dataset.view);
+
+function syncTabs() {
+  const active = document.querySelector('.nav-item.active');
+  const view = active ? active.dataset.view : 'view-dashboard';
+  tabBtns.forEach((b) => b.classList.toggle('active', b.dataset.view === view));
+  if (tabMore) tabMore.classList.toggle('active', !MAIN_VIEWS.includes(view));
+}
+
+tabBtns.forEach((b) => b.addEventListener('click', () => {
+  const item = document.querySelector('.nav-item[data-view="' + b.dataset.view + '"]');
+  if (item) item.click();
+  window.scrollTo(0, 0);
+}));
+if (tabMore) tabMore.addEventListener('click', () => {
+  if (drawerEl.classList.contains('open')) closeDrawer(); else openDrawer();
+});
+document.querySelectorAll('.nav-item').forEach((item) => {
+  new MutationObserver(syncTabs).observe(item, { attributes: true, attributeFilter: ['class'] });
+});
+syncTabs();
