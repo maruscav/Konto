@@ -4,10 +4,11 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Konto</title>
-<link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="assets/branding/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/branding/apple-touch-icon.png">
 <meta name="theme-color" content="#1F2937">
 <link rel="stylesheet" href="css/style.css?v=11">
+<link rel="stylesheet" href="css/ui-v2.css?v=1">
 <script>
   try { if (localStorage.getItem('konto-privacy-enabled') === '0') document.documentElement.classList.remove('private'); } catch (e) {}
 </script>
@@ -144,22 +145,27 @@
         <div class="chart-wrap chart-wrap-nw"><canvas id="chart-networth-hero" role="img" aria-label="Net worth over time"></canvas></div>
       </div>
 
-      <div class="stat-row">
-        <div class="stat-card"><div class="stat-label">Invested</div><div class="stat-value mono" id="ov-invested">€ 0</div><div class="stat-sub" id="ov-invested-sub"></div></div>
-        <div class="stat-card"><div class="stat-label">Cash</div><div class="stat-value mono" id="ov-cash">€ 0</div><div class="stat-sub" id="ov-cash-sub"></div></div>
-        <div class="stat-card"><div class="stat-label">Investment gain</div><div class="stat-value mono" id="ov-gain">€ 0</div><div class="stat-sub" id="ov-gain-sub"></div></div>
-        <div class="stat-card"><div class="stat-label">Saved this month</div><div class="stat-value mono" id="dash-pl">€ 0</div><div class="stat-sub" id="dash-pl-sub"></div></div>
+      <div class="stat-row cards">
+        <div class="stat-card tone-accent" data-viz="invested" tabindex="0" role="button" aria-haspopup="dialog" aria-label="Invested: open chart"><span class="stat-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><polyline points="3 17 9 11 13 15 21 7"/><polyline points="15 7 21 7 21 13"/></svg></span><div class="stat-label">Invested</div><div class="stat-value mono" id="ov-invested">€ 0</div><div class="stat-sub" id="ov-invested-sub"></div><div class="stat-spark" id="spark-invested"></div></div>
+        <div class="stat-card tone-violet" data-viz="cash" tabindex="0" role="button" aria-haspopup="dialog" aria-label="Cash: open chart"><span class="stat-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.5"/></svg></span><div class="stat-label">Cash</div><div class="stat-value mono" id="ov-cash">€ 0</div><div class="stat-sub" id="ov-cash-sub"></div><div class="stat-spark" id="spark-cash"></div></div>
+        <div class="stat-card tone-profit" data-viz="gain" tabindex="0" role="button" aria-haspopup="dialog" aria-label="Investment gain: open chart"><span class="stat-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 18l5-6 4 3 7-9"/><path d="M15 6h5v5"/></svg></span><div class="stat-label">Investment gain</div><div class="stat-value mono" id="ov-gain">€ 0</div><div class="stat-sub" id="ov-gain-sub"></div><div class="stat-spark" id="spark-gain"></div></div>
+        <div class="stat-card tone-loss" data-viz="spent" tabindex="0" role="button" aria-haspopup="dialog" aria-label="Spent this month: open chart"><span class="stat-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3 10h18"/><path d="M7 15h4"/></svg></span><div class="stat-label">Spent this month</div><div class="stat-value mono" id="dash-pl">€ 0</div><div class="stat-sub" id="dash-pl-sub"></div><div class="stat-spark" id="spark-spent"></div></div>
       </div>
 
       <div class="dashboard-grid">
         <div class="card">
           <p class="card-title"><span>Where your money is</span><span class="card-meta" id="accounts-count"></span></p>
-          <div class="alloc-bar" id="alloc-bar" role="img" aria-label="Allocation by account"></div>
-          <div id="accounts-list"></div>
+          <div class="alloc-layout">
+            <div class="donut-wrap">
+              <canvas id="chart-alloc" role="img" aria-label="Allocation by account"></canvas>
+              <div class="donut-center"><div class="mono amt donut-total" id="alloc-total">€ 0</div><div class="hero-sub">Total</div></div>
+            </div>
+            <div id="accounts-list" class="alloc-list"></div>
+          </div>
         </div>
         <div class="card">
           <p class="card-title"><span id="dash-budget-title">Spending</span><span class="card-meta">change vs last month</span></p>
-          <div class="budget-total"><span class="mono" id="dash-spend-total">€ 0</span><span class="hero-sub">spent so far</span></div>
+          <div class="budget-total"><span class="mono" id="dash-spend-total">€ 0</span><span class="nw-delta" id="dash-spend-delta"></span><span class="hero-sub">spent so far</span></div>
           <div id="trending-list"></div>
         </div>
       </div>
@@ -219,22 +225,21 @@
         <p>Brokers and cash, converted to EUR using your saved rate.</p>
       </div>
 
-      <div class="hero-card">
-        <div>
-          <div class="hero-label">Portfolio value</div>
-          <div class="hero-value mono" id="inv-value">€ 0</div>
-          <div class="hero-sub" id="inv-sub"></div>
+      <div class="inv-top">
+        <div class="hero-card">
+          <div>
+            <div class="hero-label">Portfolio value</div>
+            <div class="hero-value mono" id="inv-value">€ 0</div>
+            <div class="nw-delta-row" id="inv-sub"></div>
+          </div>
         </div>
-      </div>
-
-      <div class="stat-row">
         <div class="stat-card"><div class="stat-label">Total value (EUR)</div><div class="stat-value mono" id="grand-total-eur">0.00</div></div>
         <div class="stat-card"><div class="stat-label">Total value (RON)</div><div class="stat-value mono" id="grand-total-ron">0.00</div></div>
         <div class="stat-card"><div class="stat-label">Cash (EUR)</div><div class="stat-value mono" id="cash-total-eur">0.00</div></div>
       </div>
 
       <div class="card">
-        <p class="card-title">Brokers</p>
+        <p class="card-title"><span>Brokers</span><button class="add-row-btn" id="add-broker-btn">+ Add broker</button></p>
         <div class="table-scroll">
         <table class="ledger wide-8">
           <thead><tr>
@@ -244,29 +249,26 @@
           <tbody id="brokers-tbody"></tbody>
         </table>
         </div>
-        <button class="add-row-btn" id="add-broker-btn">+ Add broker</button>
       </div>
 
       <div class="card">
-        <p class="card-title">Cash & bank accounts</p>
+        <p class="card-title"><span>Cash &amp; bank accounts</span><button class="add-row-btn" id="add-cash-btn">+ Add account</button></p>
         <div class="table-scroll">
         <table class="ledger wide-cash">
           <thead><tr><th>Account</th><th>Ccy</th><th>Amount</th><th>Eval (EUR)</th><th></th></tr></thead>
           <tbody id="cash-tbody"></tbody>
         </table>
         </div>
-        <button class="add-row-btn" id="add-cash-btn">+ Add account</button>
       </div>
 
       <div class="card">
-        <p class="card-title"><span>Notes <span class="plan-note">· not included in any total</span></span></p>
+        <p class="card-title"><span>Notes <span class="plan-note">· not included in any total</span></span><button class="add-row-btn" id="add-note-account-btn">+ Add note</button></p>
         <div class="table-scroll">
         <table class="ledger wide-cash">
           <thead><tr><th>Account</th><th>Ccy</th><th>Amount</th><th></th></tr></thead>
           <tbody id="notes-acc-tbody"></tbody>
         </table>
         </div>
-        <button class="add-row-btn" id="add-note-account-btn">+ Add note</button>
       </div>
       
       <div class="card chart-card">
@@ -363,9 +365,15 @@
 
     <!-- ---------- Spending view ---------- -->
     <section id="view-spending" class="view">
-      <div class="view-header">
-        <h1>Spending tracker — <span class="year-label"></span></h1>
-        <p>Discretionary spending by category, feeds the Expenses column in Summary.</p>
+      <div class="view-header view-header-split">
+        <div>
+          <h1>Spending tracker — <span class="year-label"></span></h1>
+          <p>Discretionary spending by category, feeds the Expenses column in Summary.</p>
+        </div>
+        <div class="header-pills">
+          <span class="pill" id="spend-ytd-pill"></span>
+          <span class="pill" id="spend-month-pill"></span>
+        </div>
       </div>
 
       <div class="card">
@@ -375,13 +383,13 @@
           <input type="number" step="0.01" id="quick-add-amount" placeholder="Amount"/>
           <select id="quick-add-month"></select>
           <input type="text" id="quick-add-note" placeholder="Note (optional)"/>
-          <button class="save-btn" id="quick-add-btn">Add</button>
+          <button class="save-btn" id="quick-add-btn">+ Add</button>
         </div>
         <p class="save-hint" id="quick-add-hint"></p>
       </div>
 
       <div class="card">
-        <p class="card-title">Categories</p>
+        <p class="card-title"><span>Categories</span><span class="card-meta"><i class="note-legend-dot"></i> note · Click any cell to edit amount or note</span></p>
         <div class="mobile-month-nav">
           <button class="icon-btn" id="mobile-month-prev" type="button">‹</button>
           <span class="mono" id="mobile-month-label"></span>
@@ -586,6 +594,7 @@
 <script src="js/vault.js?v=1"></script>
 <script src="js/vault-ui.js?v=1"></script>
 <script src="js/plan.js?v=4"></script>
-<script src="js/app.js?v=9"></script>
+<script src="js/overview.js?v=1"></script>
+<script src="js/app.js?v=10"></script>
 </body>
 </html>

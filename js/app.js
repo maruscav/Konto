@@ -298,24 +298,40 @@ async function loadDashboardData() {
   const curYear = now.getFullYear(), curMonth = now.getMonth() + 1;
   let prevYear = curYear, prevMonth = curMonth - 1;
   if (prevMonth === 0) { prevMonth = 12; prevYear -= 1; }
-  const years = curYear === prevYear ? [curYear] : [curYear, prevYear];
-
-  const { data: incomeRows } = await db.from('monthly_income').select('*').eq('user_id', uid()).in('year', years);
-  const { data: catRows } = await db.from('spending_categories').select('*').eq('user_id', uid());
-  const { data: entryRows } = await db.from('spending_entries').select('*').eq('user_id', uid()).in('year', years);
-
+  const years = [curYear, curYear - 1];   // 12 months of history can span two years
+ 
+  const [{ data: incomeRows }, { data: catRows }, { data: entryRows }] = await Promise.all([
+    db.from('monthly_income').select('*').eq('user_id', uid()).in('year', years),
+    db.from('spending_categories').select('*').eq('user_id', uid()),
+    db.from('spending_entries').select('*').eq('user_id', uid()).in('year', years)
+  ]);
+ 
   const curIncome = (incomeRows || []).find(r => r.year === curYear && r.month === curMonth)?.income || 0;
   const prevIncome = (incomeRows || []).find(r => r.year === prevYear && r.month === prevMonth)?.income || 0;
-
-  const curByCat = {}, prevByCat = {};
-  (catRows || []).forEach(c => { curByCat[c.id] = 0; prevByCat[c.id] = 0; });
+ 
+  const categories = catRows || [];
+  const known = new Set(categories.map(c => c.id));   // entries of deleted categories are ignored
+  const curByCat = {}, prevByCat = {}, monthSums = {};
+  categories.forEach(c => { curByCat[c.id] = 0; prevByCat[c.id] = 0; });
   (entryRows || []).forEach(e => {
-    if (e.year === curYear && e.month === curMonth) curByCat[e.category_id] = (curByCat[e.category_id] || 0) + Number(e.amount);
-    if (e.year === prevYear && e.month === prevMonth) prevByCat[e.category_id] = (prevByCat[e.category_id] || 0) + Number(e.amount);
+    if (!known.has(e.category_id)) return;
+    const amt = Number(e.amount) || 0;
+    const key = e.year * 12 + (e.month - 1);
+    monthSums[key] = (monthSums[key] || 0) + amt;
+    if (e.year === curYear && e.month === curMonth) curByCat[e.category_id] += amt;
+    if (e.year === prevYear && e.month === prevMonth) prevByCat[e.category_id] += amt;
   });
   const curExpenses = Object.values(curByCat).reduce((a, b) => a + b, 0);
-
-  state.dashboard = { curYear, curMonth, prevYear, prevMonth, curIncome, prevIncome, curByCat, prevByCat, curExpenses, categories: catRows || [] };
+  const prevExpenses = Object.values(prevByCat).reduce((a, b) => a + b, 0);
+ 
+  // last 12 months, oldest first (sparkline and chart window of the "Spent" card)
+  const monthTotals = [];
+  for (let i = 11; i >= 0; i--) {
+    const dt = new Date(curYear, curMonth - 1 - i, 1);
+    monthTotals.push({ year: dt.getFullYear(), month: dt.getMonth() + 1, total: monthSums[dt.getFullYear() * 12 + dt.getMonth()] || 0 });
+  }
+ 
+  state.dashboard = { curYear, curMonth, prevYear, prevMonth, curIncome, prevIncome, curByCat, prevByCat, curExpenses, prevExpenses, monthTotals, categories };
 }
 
 // ---------------- Derived values ----------------
@@ -595,6 +611,7 @@ function renderPortfolio() {
   snapshotNetWorth(grandVal);
   snapshotBrokerHistory();
   renderDashboard();
+  renderInvestmentsOverview();   // keeps the Portfolio value tile in sync while you edit
 }
 
 async function snapshotNetWorth(totalEUR) {
@@ -636,46 +653,35 @@ async function snapshotBrokerHistory() {
 
 function renderSpending() {
   renderQuickAddCategories();
-
+ 
   const thead = document.getElementById('spending-thead-row');
-  thead.innerHTML = '<th data-col="name">Category</th>' + MONTHS.map((m, i) => `<th data-col="${i+1}">${m}</th>`).join('') + '<th class="row-actions" data-col="actions"></th>';
-
+  thead.innerHTML = '<th data-col="name">Category</th>'
+    + MONTHS.map((m, i) => `<th data-col="${i + 1}">${m}</th>`).join('')
+    + '<th data-col="total">Total</th><th class="row-actions" data-col="actions"></th>';
+ 
   const tbody = document.getElementById('spending-tbody');
   tbody.innerHTML = '';
-
+ 
+  // biggest cell of the year: the heat colour of every cell is relative to it
+  let max = 0;
+  state.categories.forEach(c => { for (let m = 1; m <= 12; m++) max = Math.max(max, state.spending[c.id]?.[m] || 0); });
+  const fmtCell = (v) => v.toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 });
+ 
   state.categories.forEach(cat => {
     const tr = document.createElement('tr');
     let cells = `<td data-col="name"><input class="name-input" data-cat="${cat.id}" data-field="catname" value="${escapeHtml(cat.name)}"/></td>`;
     for (let m = 1; m <= 12; m++) {
-      const v = state.spending[cat.id]?.[m] || '';
-      const hasNote = !!(state.notes[cat.id]?.[m]);
-      cells += `<td data-col="${m}">
-        <div class="cell-wrap">
-          <input type="number" step="0.01" class="mono" data-cat="${cat.id}" data-month="${m}" value="${v}" placeholder="—"/>
-          <button type="button" class="note-icon ${hasNote ? 'has-note' : ''}" data-cat="${cat.id}" data-month="${m}" title="${hasNote ? 'View/edit note' : 'Add note'}">${hasNote ? '●' : '+'}</button>
-        </div>
-      </td>`;
+      const v = state.spending[cat.id]?.[m] || 0;
+      const hasNote = !!state.notes[cat.id]?.[m];
+      const heat = v > 0 && max ? (v / max).toFixed(3) : 0;
+      cells += `<td data-col="${m}"><button type="button" class="heat-cell amt${v ? '' : ' is-empty'}" style="--heat:${heat}" data-cat="${cat.id}" data-month="${m}" aria-label="Edit ${escapeHtml(cat.name)}, ${MONTHS[m - 1]}">${v ? fmtCell(v) : '—'}${hasNote ? '<i class="note-dot" aria-hidden="true"></i>' : ''}</button></td>`;
     }
+    cells += `<td class="mono row-total" data-col="total">${fmt(categoryYearTotal(cat.id))}</td>`;
     cells += `<td class="row-actions" data-col="actions"><button class="icon-btn" title="Remove category">✕</button></td>`;
     tr.innerHTML = cells;
-
-    tr.querySelectorAll('.note-icon').forEach(btn => {
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        openNotePopover(btn, btn.dataset.cat, parseInt(btn.dataset.month));
-      });
-    });
-
-    tr.querySelectorAll('input[data-month]').forEach(el => {
-      el.addEventListener('change', async (e) => {
-        const m = parseInt(e.target.dataset.month);
-        const val = parseFloat(e.target.value) || 0;
-        if (!state.spending[cat.id]) state.spending[cat.id] = {};
-        state.spending[cat.id][m] = val;
-        await db.from('spending_entries').upsert({ user_id: uid(), category_id: cat.id, year: state.year, month: m, amount: val, updated_at: new Date().toISOString() }, { onConflict: 'user_id,category_id,year,month' });
-        renderSpending();
-        renderSummary();
-      });
+ 
+    tr.querySelectorAll('.heat-cell').forEach(btn => {
+      btn.addEventListener('click', () => openCellPopover(btn, btn.dataset.cat, parseInt(btn.dataset.month)));
     });
     tr.querySelector('input[data-field="catname"]').addEventListener('change', async (e) => {
       cat.name = e.target.value;
@@ -690,15 +696,34 @@ function renderSpending() {
     });
     tbody.appendChild(tr);
   });
-
+ 
   const totalRow = document.createElement('tr');
   totalRow.className = 'total-row';
   let totalCells = '<td data-col="name">Total discretionary</td>';
-  for (let m = 1; m <= 12; m++) totalCells += `<td class="mono" data-col="${m}">${fmt(categoryTotalForMonth(m))}</td>`;
-  totalCells += '<td data-col="actions"></td>';
+  let grand = 0;
+  for (let m = 1; m <= 12; m++) {
+    const t = categoryTotalForMonth(m);
+    grand += t;
+    totalCells += `<td class="mono" data-col="${m}">${fmt(t)}</td>`;
+  }
+  totalCells += `<td class="mono accent-text" data-col="total">${fmt(grand)}</td><td data-col="actions"></td>`;
   totalRow.innerHTML = totalCells;
   tbody.appendChild(totalRow);
-
+ 
+  // Pills at the top: year to date + average, and this month
+  const now = new Date();
+  const isCur = state.year === now.getFullYear();
+  const monthsN = isCur ? now.getMonth() + 1 : 12;
+  const barIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>';
+  const calIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>';
+  const ytdPill = document.getElementById('spend-ytd-pill');
+  if (ytdPill) ytdPill.innerHTML = `${barIcon}<span><strong class="amt">${fmt0(grand)}</strong> ${isCur ? 'YTD' : state.year} · <strong class="amt">${fmt0(grand / monthsN)}</strong>/mo avg</span>`;
+  const monthPill = document.getElementById('spend-month-pill');
+  if (monthPill) {
+    monthPill.style.display = isCur ? '' : 'none';
+    monthPill.innerHTML = `${calIcon}<span><strong class="amt">${fmt0(categoryTotalForMonth(now.getMonth() + 1))}</strong> in ${now.toLocaleString('en-US', { month: 'long' })}</span>`;
+  }
+ 
   applyMobileSpendingFilter();
 }
 
@@ -891,7 +916,7 @@ function applyMobileSpendingFilter() {
   const isMobile = window.innerWidth <= 640;
   document.querySelectorAll('#view-spending [data-col]').forEach(el => {
     const col = el.dataset.col;
-    if (!isMobile || col === 'name' || col === 'actions') { el.style.display = ''; return; }
+    if (!isMobile || col === 'name' || col === 'total' || col === 'actions') { el.style.display = ''; return; }
     el.style.display = (parseInt(col) === state.mobileSpendMonth) ? '' : 'none';
   });
   const label = document.getElementById('mobile-month-label');
@@ -906,15 +931,15 @@ function renderDashboard() {
   const t = portfolioTotals();
   const netWorth = t.val + t.cash;
   const $ = (id) => document.getElementById(id);
-
+  const setText = (id, txt) => { const el = $(id); if (el) el.textContent = txt; };
+ 
   const h = new Date().getHours();
   $('greeting').textContent = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
-
   $('dash-date').textContent = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-
+ 
   renderHero();
-
-  const setText = (id, txt) => { const el = $(id); if (el) el.textContent = txt; };
+ 
+  // Stat cards
   $('ov-invested').textContent = fmt0(t.val);
   setText('ov-invested-sub', netWorth ? Math.round(t.val / netWorth * 100) + '% of net worth' : '');
   $('ov-cash').textContent = fmt0(t.cash);
@@ -923,34 +948,47 @@ function renderDashboard() {
   gainEl.textContent = fmtSigned(t.gain);
   gainEl.className = 'stat-value mono ' + (t.gain >= 0 ? 'pos' : 'neg');
   $('ov-gain-sub').innerHTML = `${t.gainPct >= 0 ? '+' : '−'}${Math.abs(t.gainPct).toFixed(1)}% on <span class="amt">${fmt0(t.inv)}</span> deposited`;
-  const saved = d.curIncome - d.curExpenses;
-  const savedEl = $('dash-pl');
-  savedEl.textContent = fmtSigned(saved);
-  savedEl.className = 'stat-value mono ' + (saved >= 0 ? 'pos' : 'neg');
-  setText('dash-pl-sub', `${fmt0(d.curIncome)} in · ${fmt0(d.curExpenses)} out`);
-
-  // Where your money is: allocation bar + account list
+ 
+  // This card is what was spent this month (income is not tracked here, so it is not "saved")
+  $('dash-pl').textContent = fmt0(d.curExpenses);
+  setText('dash-pl-sub', d.prevExpenses > 0
+    ? `${fmt0(d.prevExpenses)} in ${new Date(d.prevYear, d.prevMonth - 1, 1).toLocaleString('en-US', { month: 'long' })}`
+    : 'Nothing logged last month');
+  ovRenderCards(d);
+ 
+  // Where your money is: donut + account list
   const accts = [
     ...state.brokers.map(b => ({ id: b.id, name: b.name, kind: 'Investments', ccy: b.currency, eur: toEUR(b.valoare_port, b.currency) })),
     ...state.cash.map(c => ({ id: c.id, name: c.name, kind: 'Cash', ccy: c.currency, eur: toEUR(c.amount, c.currency) }))
   ].filter(a => a.eur > 0).sort((a, b) => b.eur - a.eur);
   const acctTotal = accts.reduce((s, a) => s + a.eur, 0);
   const acctColor = (i) => CHART_COLORS[i % CHART_COLORS.length];
-
+ 
   setText('accounts-count', accts.length + (accts.length === 1 ? ' account' : ' accounts'));
-  $('alloc-bar').innerHTML = accts.map((a, i) =>
-    `<span class="alloc-seg" style="flex:${a.eur} 1 0;background:${acctColor(i)}"></span>`).join('');
-  $('alloc-bar').setAttribute('aria-label', accts.map(a => `${a.name} ${acctTotal ? (a.eur / acctTotal * 100).toFixed(1) : 0}%`).join(', '));
+  ovRenderDonut(accts, acctTotal, acctColor);
   $('accounts-list').innerHTML = accts.length ? accts.map((a, i) => `
     <div class="alloc-row">
       <span class="alloc-dot" style="background:${acctColor(i)}"></span>
       <div class="alloc-name"><div>${escapeHtml(a.name)}</div><div class="alloc-sub">${a.kind} · ${escapeHtml(a.ccy)}</div></div>
       <div class="alloc-amount"><div>${fmt0(a.eur)}</div><div class="alloc-sub">${acctTotal ? (a.eur / acctTotal * 100).toFixed(1) : '0.0'}%</div></div>
     </div>`).join('') : '<div class="empty-state">No accounts yet. Add them under Investments.</div>';
-
-  // Spending this month vs last month (no budget limits stored yet)
+ 
+  // Spending this month vs last month
+  const prevName = new Date(d.prevYear, d.prevMonth - 1, 1).toLocaleString('en-US', { month: 'long' });
   $('dash-budget-title').textContent = `${new Date(d.curYear, d.curMonth - 1).toLocaleString('en-US', { month: 'long' })} spending`;
   setText('dash-spend-total', fmt0(d.curExpenses));
+  const pill = $('dash-spend-delta');
+  const sd = ovSpendDelta(d);
+  if (sd === null) {
+    pill.className = 'nw-delta';
+    pill.textContent = '';
+  } else {
+    const r = Math.round(sd);
+    pill.className = 'nw-delta ' + (sd <= 0 ? 'pos' : 'neg');   // spending less is the good direction
+    pill.textContent = r === 0 ? '0%' : `${r > 0 ? '↗ +' : '↘ −'}${Math.abs(r)}%`;
+    pill.title = `vs ${prevName} (full month)`;
+  }
+ 
   const trendList = $('trending-list');
   const sorted = d.categories
     .map(c => ({ id: c.id, name: c.name, cur: d.curByCat[c.id] || 0, prev: d.prevByCat[c.id] || 0 }))
@@ -978,7 +1016,8 @@ function renderInvestmentsOverview() {
   const t = portfolioTotals();
   el.textContent = fmt0(t.val);
   document.getElementById('inv-sub').innerHTML =
-    `<span class="amt">${fmtSigned(t.gain)}</span> · ${t.gainPct.toFixed(1)}% on <span class="amt">${fmt0(t.inv)}</span> deposited`;
+    `<span class="nw-delta ${t.gain >= 0 ? 'pos' : 'neg'}"><span class="amt">${fmtSigned(t.gain)}</span> · ${t.gainPct >= 0 ? '+' : '−'}${Math.abs(t.gainPct).toFixed(1)}%</span>` +
+    `<span class="hero-sub">on <span class="amt">${fmt0(t.inv)}</span> deposited</span>`;
 }
 
 
@@ -1437,57 +1476,81 @@ initTheme();
 // ---------------- Spending notes popover ----------------
 
 function closeNotePopover() {
-  if (openPopover) { openPopover.remove(); openPopover = null; }
+  if (openPopover && openPopover._close) openPopover._close();
+  openPopover = null;
 }
-
-function openNotePopover(anchor, catId, month) {
-  if (openPopover) { const wasSameAnchor = openPopover.dataset.anchorFor === `${catId}-${month}`; closeNotePopover(); if (wasSameAnchor) return; }
-
+ 
+// Click on a spending cell: edit the amount and the note together.
+function openCellPopover(anchor, catId, month) {
+  if (isPrivate()) return;   // amounts are blurred, so no editing either
+  if (openPopover) {
+    const wasSame = openPopover.dataset.anchorFor === `${catId}-${month}`;
+    closeNotePopover();
+    if (wasSame) return;
+  }
+ 
+  const cat = state.categories.find(c => c.id === catId);
+  const amount = state.spending[catId]?.[month] || '';
   const existing = state.notes[catId]?.[month] || '';
   const pop = document.createElement('div');
   pop.className = 'note-popover';
   pop.dataset.anchorFor = `${catId}-${month}`;
   pop.innerHTML = `
-    <textarea placeholder="Add a note for this entry...">${escapeHtml(existing)}</textarea>
+    <div class="pop-title">${escapeHtml(cat ? cat.name : '')} · ${MONTHS[month - 1]} ${state.year}</div>
+    <label>Amount<input type="number" step="0.01" inputmode="decimal" class="pop-amount" value="${amount}" placeholder="0.00"/></label>
+    <label>Note<textarea placeholder="Add a note for this entry...">${escapeHtml(existing)}</textarea></label>
     <div class="note-actions">
       <button class="note-close" type="button">Cancel</button>
       <button class="note-save" type="button">Save</button>
     </div>`;
   document.body.appendChild(pop);
-
+ 
   const rect = anchor.getBoundingClientRect();
-  const popWidth = 220;
-  let left = rect.left - popWidth + rect.width;
-  if (left < 8) left = 8;
-  if (left + popWidth > window.innerWidth - 8) left = window.innerWidth - popWidth - 8;
+  const w = pop.offsetWidth || 240, hgt = pop.offsetHeight;
+  let left = rect.left + rect.width / 2 - w / 2;
+  left = Math.max(8, Math.min(left, window.innerWidth - w - 8));
+  let top = rect.bottom + 6;
+  if (top + hgt > window.innerHeight - 8) top = Math.max(8, rect.top - hgt - 6);
   pop.style.left = left + 'px';
-  pop.style.top = (rect.bottom + 6) + 'px';
-
+  pop.style.top = top + 'px';
+ 
+  const onOutside = (e) => { if (!pop.contains(e.target) && !anchor.contains(e.target)) close(); };
+  const onEsc = (e) => { if (e.key === 'Escape') close(); };
+  function close() {
+    document.removeEventListener('click', onOutside);
+    document.removeEventListener('keydown', onEsc);
+    if (openPopover === pop) openPopover = null;
+    pop.remove();
+  }
+  pop._close = close;
+  setTimeout(() => document.addEventListener('click', onOutside), 0);
+  document.addEventListener('keydown', onEsc);
+ 
+  const amountInput = pop.querySelector('.pop-amount');
   const textarea = pop.querySelector('textarea');
-  textarea.focus();
-
-  pop.querySelector('.note-close').addEventListener('click', closeNotePopover);
-  pop.querySelector('.note-save').addEventListener('click', async () => {
-    const val = textarea.value.trim();
-    if (!state.notes[catId]) state.notes[catId] = {};
-    state.notes[catId][month] = val;
+  amountInput.focus();
+  amountInput.select();
+ 
+  const save = async () => {
+    const val = parseFloat(amountInput.value) || 0;
+    const note = textarea.value.trim();
     await db.from('spending_entries').upsert(
-      { user_id: uid(), category_id: catId, year: state.year, month: month, note: val, updated_at: new Date().toISOString() },
+      { user_id: uid(), category_id: catId, year: state.year, month, amount: val, note, updated_at: new Date().toISOString() },
       { onConflict: 'user_id,category_id,year,month' }
     );
-    closeNotePopover();
+    if (!state.spending[catId]) state.spending[catId] = {};
+    if (!state.notes[catId]) state.notes[catId] = {};
+    state.spending[catId][month] = val;
+    state.notes[catId][month] = note;
+    close();
     renderSpending();
-  });
-
-  setTimeout(() => {
-    document.addEventListener('click', function onOutside(e) {
-      if (!pop.contains(e.target) && e.target !== anchor) { closeNotePopover(); document.removeEventListener('click', onOutside); }
-    });
-  }, 0);
-  document.addEventListener('keydown', function onEsc(e) {
-    if (e.key === 'Escape') { closeNotePopover(); document.removeEventListener('keydown', onEsc); }
-  });
-
+    renderSummary();
+    renderCharts();
+  };
+  pop.querySelector('.note-close').addEventListener('click', close);
+  pop.querySelector('.note-save').addEventListener('click', save);
+  amountInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } });
+ 
   openPopover = pop;
 }
 

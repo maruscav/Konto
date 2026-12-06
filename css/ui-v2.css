@@ -1,0 +1,320 @@
+/* ============================================================
+   Konto UI v2. Load AFTER css/style.css:
+     <link rel="stylesheet" href="css/style.css?v=11">
+     <link rel="stylesheet" href="css/ui-v2.css?v=1">
+
+   Overrides and extends style.css. After you've checked everything works
+   you can delete from style.css: .alloc-bar, .alloc-seg, .note-icon rules,
+   and the two data:image/svg+xml logo URLs (the logo now comes from
+   assets/branding/icon.svg, see the Logo section below).
+   ============================================================ */
+
+/* ---------- Tokens ---------- */
+:root {
+  --radius-ctl: 10px;   /* one corner radius for every input, dropdown and small button */
+  --chev: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235d6677' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+}
+:root[data-theme="dark"] {
+  --chev: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238b92a0' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+}
+
+/* ---------- Logo: single source of truth ---------- */
+.brand::before,
+.topbar-logo {
+  background-image: url("../assets/branding/icon.svg");
+  background-position: center;
+  background-size: contain;
+  background-repeat: no-repeat;
+}
+
+/* ---------- Dropdowns: same look everywhere ---------- */
+select,
+table.ledger select,
+.card-title select,
+.quick-add-row select,
+.sheet select {
+  -webkit-appearance: none;
+  appearance: none;
+  min-height: 38px;
+  padding: 0 32px 0 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-ctl);
+  background-color: var(--surface);
+  background-image: var(--chev);
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  background-size: 14px;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.15s var(--ease);
+}
+select:hover { border-color: var(--line-strong); }
+select:focus { outline: none; border-color: var(--accent); }
+table.ledger select { min-width: 84px; }
+
+/* Same corner radius on every other control */
+.card-title select,
+.field-row input,
+.plan-form input,
+.quick-add-row input[type="number"],
+.quick-add-row input[type="text"],
+.quick-add-row select,
+#plan-card .quick-add-row input[type="date"],
+.confirm-input,
+.vault-input,
+.note-popover textarea,
+.note-popover button,
+.add-row-btn,
+.save-btn,
+.vault-btn {
+  border-radius: var(--radius-ctl);
+}
+
+.card-title .add-row-btn { margin: 0; }
+
+/* ---------- Stat cards with icon + sparkline ---------- */
+.tone-accent { --tone: var(--accent);  --tone-soft: var(--accent-soft); }
+.tone-violet { --tone: var(--cat-1);   --tone-soft: color-mix(in srgb, var(--cat-1) 18%, transparent); }
+.tone-profit { --tone: var(--profit);  --tone-soft: var(--profit-soft); }
+.tone-loss   { --tone: var(--loss);    --tone-soft: var(--loss-soft); }
+
+/* Separate cards instead of the joined strip */
+.stat-row.cards {
+  background: none;
+  border: none;
+  border-radius: 0;
+  overflow: visible;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+}
+.stat-row.cards .stat-card {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+}
+
+.stat-card[data-viz] {
+  position: relative;
+  min-height: 112px;
+  padding: 18px 20px;
+  cursor: pointer;
+  transition: border-color 0.15s var(--ease);
+}
+.stat-row.cards .stat-card[data-viz]:hover { border-color: var(--line-strong); }
+.stat-card[data-viz]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.stat-card[data-viz] .stat-value { padding-right: 48px; }
+.stat-card[data-viz] .stat-sub { padding-right: 76px; }
+
+.stat-ico {
+  position: absolute;
+  top: 16px; right: 16px;
+  width: 40px; height: 40px;
+  border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--tone-soft);
+  color: var(--tone);
+}
+.stat-ico svg {
+  width: 20px; height: 20px;
+  fill: none; stroke: currentColor; stroke-width: 1.8;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+
+.stat-spark { position: absolute; right: 16px; bottom: 14px; width: 72px; height: 30px; }
+.stat-spark svg { display: block; width: 100%; height: 100%; }
+.spark-line { fill: none; stroke: var(--tone); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.spark-dot { fill: var(--tone); }
+.spark-flat { stroke: var(--line-strong); stroke-width: 2; stroke-dasharray: 3 4; }
+
+/* ---------- Chart window (hover on desktop, tap on touch) ---------- */
+.stat-pop {
+  position: fixed;
+  z-index: 1500;
+  width: min(440px, calc(100vw - 24px));
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-pop);
+  padding: 20px 22px 16px;
+  animation: stat-pop-in 0.15s var(--ease);
+}
+.stat-pop[hidden] { display: none; }
+.stat-pop.is-sheet { left: 50% !important; top: 50% !important; transform: translate(-50%, -50%); }
+.stat-pop-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.stat-pop-title { font-size: 13px; color: var(--muted); font-weight: 500; }
+.stat-pop-value { font-size: 30px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.2; margin-top: 2px; }
+.stat-pop-sub { font-size: 13px; color: var(--muted); margin-top: 2px; }
+.stat-pop-chart { position: relative; height: 220px; margin-top: 14px; }
+.stat-pop-close:hover { color: var(--text); background: var(--raised); }
+.stat-pop-backdrop { position: fixed; inset: 0; z-index: 1400; background: rgba(0, 0, 0, 0.45); }
+.stat-pop-backdrop[hidden] { display: none; }
+@keyframes stat-pop-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* ---------- Where your money is: donut ---------- */
+.alloc-layout { display: flex; flex-wrap: wrap; align-items: center; gap: 20px 28px; }
+.donut-wrap { position: relative; width: 200px; height: 200px; flex: none; margin: 0 auto; }
+.donut-center {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  pointer-events: none;
+}
+.donut-total { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
+.donut-label { font-size: 12px; color: var(--muted); }
+.alloc-list { flex: 1 1 260px; min-width: 0; }
+.alloc-list .alloc-row:first-child { border-top: none; }
+
+/* ---------- Month spending: change pill ---------- */
+.budget-total .nw-delta { margin-left: auto; align-self: center; }
+
+/* ---------- Investments: summary tiles side by side ---------- */
+.inv-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 20px;
+}
+.inv-top .hero-card { margin-bottom: 0; }
+.inv-top .stat-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: 24px;
+  display: flex; flex-direction: column; justify-content: center;
+}
+@media (max-width: 1100px) {
+  .inv-top { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .inv-top .hero-card { grid-column: 1 / -1; }
+}
+@media (max-width: 640px) {
+  .inv-top { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .inv-top .stat-card:last-child { grid-column: 1 / -1; }
+}
+
+/* ---------- Tables (Investments, Cash flow, Pension, Plan): bordered, rounded cells ---------- */
+table.ledger:not(.wide-months) input:not([type="checkbox"]) {
+  display: block;
+  width: 100%;
+  max-width: 160px;
+  margin-left: auto;
+  height: 38px;
+  padding: 0 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-ctl);
+  transition: border-color 0.15s var(--ease), box-shadow 0.15s var(--ease);
+}
+table.ledger:not(.wide-months) input:not([type="checkbox"]):hover { border-color: var(--line-strong); }
+table.ledger:not(.wide-months) input:not([type="checkbox"]):focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+/* Name fields stay plain text until you hover or edit them */
+table.ledger:not(.wide-months) input.name-input {
+  max-width: none;
+  margin-left: 0;
+  text-align: left;
+  font-weight: 500;
+  background: transparent;
+  border-color: transparent;
+}
+table.ledger:not(.wide-months) input.name-input:hover { border-color: var(--line); }
+table.ledger:not(.wide-months) input.name-input:focus { background: var(--surface); border-color: var(--accent); }
+
+/* Highlighted column: tinted input boxes, not a tinted cell */
+table.ledger td.col-highlight { background: transparent; }
+table.ledger tbody tr:hover td.col-highlight { background: var(--raised); }
+table.ledger:not(.wide-months) td.col-highlight input:not([type="checkbox"]) {
+  background: var(--highlight-soft);
+  border-color: color-mix(in srgb, var(--accent) 28%, transparent);
+  color: var(--highlight-dim);
+  font-weight: 600;
+}
+
+/* Totals row: tinted band with rounded ends */
+table.ledger tr.total-row td {
+  background: var(--raised);
+  border-top: none;
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+table.ledger tr.total-row td:first-child { border-radius: var(--radius-ctl) 0 0 var(--radius-ctl); }
+table.ledger tr.total-row td:last-child { border-radius: 0 var(--radius-ctl) var(--radius-ctl) 0; }
+
+/* ---------- Spending page ---------- */
+.view-header-split {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+}
+.header-pills { display: flex; gap: 8px; flex-wrap: wrap; }
+.pill {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+  color: var(--text);
+  font-size: 13px; font-weight: 500;
+  white-space: nowrap;
+}
+.pill strong { font-weight: 600; }
+.pill svg {
+  width: 16px; height: 16px; flex: none;
+  fill: none; stroke: var(--accent); stroke-width: 1.8;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+
+.note-legend-dot {
+  display: inline-block; width: 6px; height: 6px; border-radius: 50%;
+  background: var(--accent); margin-right: 6px; vertical-align: middle;
+}
+
+table.ledger.wide-months { min-width: 1120px; }
+table.ledger.wide-months td { padding: 4px 3px; }
+table.ledger.wide-months td:first-child { padding-left: 0; }
+table.ledger.wide-months tbody tr:hover td { background: transparent; }
+table.ledger.wide-months td.row-total { font-weight: 600; padding-right: 10px; white-space: nowrap; }
+table.ledger.wide-months .icon-btn { opacity: 0.4; }
+table.ledger.wide-months tr:hover .icon-btn { opacity: 1; }
+table.ledger.wide-months tr.total-row td { padding-left: 10px; padding-right: 10px; }
+table.ledger.wide-months tr.total-row td:first-child { white-space: nowrap; }
+.accent-text { color: var(--accent); }
+
+/* A cell: tinted by how large it is compared to the biggest cell of the year */
+.heat-cell {
+  display: flex; align-items: center; justify-content: flex-end; gap: 6px;
+  width: 100%; height: 38px; padding: 0 10px;
+  border: none; border-radius: 8px; cursor: pointer;
+  font: inherit; font-size: 13px; font-variant-numeric: tabular-nums;
+  color: var(--text);
+  background: var(--accent-soft);
+  background: color-mix(in srgb, var(--accent) calc(10% + var(--heat, 0) * 34%), transparent);
+  transition: box-shadow 0.15s var(--ease);
+}
+.heat-cell.is-empty { background: transparent; color: var(--muted); }
+.heat-cell:hover { box-shadow: inset 0 0 0 1px var(--accent); }
+.note-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex: none; }
+
+/* Cell editor popover (amount + note) */
+.note-popover { width: 240px; }
+.note-popover .pop-title { font-size: 12px; font-weight: 600; margin-bottom: 8px; }
+.note-popover label { display: block; font-size: 12px; color: var(--muted); font-weight: 500; margin: 8px 0 4px; }
+.note-popover input[type="number"] {
+  width: 100%; height: 38px; padding: 0 10px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-ctl);
+  color: var(--text); font-family: inherit; font-size: 13px;
+  -moz-appearance: textfield; appearance: textfield;
+}
+.note-popover input[type="number"]::-webkit-outer-spin-button,
+.note-popover input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.note-popover input[type="number"]:focus { outline: none; border-color: var(--accent); }
+
+@media (max-width: 640px) {
+  .header-pills .pill { white-space: normal; }
+}
