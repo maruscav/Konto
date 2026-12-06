@@ -3,8 +3,11 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Konto — Finance Tracker</title>
-<link rel="stylesheet" href="css/style.css?v=9">
+<title>Konto</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#1F2937">
+<link rel="stylesheet" href="css/style.css?v=11">
 <script>
   try { if (localStorage.getItem('konto-privacy-enabled') === '0') document.documentElement.classList.remove('private'); } catch (e) {}
 </script>
@@ -22,7 +25,6 @@
 <div id="auth-screen">
   <div class="auth-box">
     <p class="brand">Konto</p>
-    <p class="brand-sub">Personal Finance</p>
     <button id="google-signin-btn" class="google-btn">
       <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
         <path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.9c1.7-1.56 2.7-3.86 2.7-6.62z"/>
@@ -51,7 +53,7 @@
 
   <header class="topbar">
     <div class="topbar-left">
-      <span class="topbar-logo" aria-hidden="true">K</span>
+      <span class="topbar-logo" aria-hidden="true"></span>
       <span class="topbar-title" id="topbar-title">Overview</span>
     </div>
     <div class="topbar-actions">
@@ -68,7 +70,6 @@
 
   <nav class="sidebar" id="sidebar" aria-label="Main menu">
     <p class="brand">Konto</p>
-    <p class="brand-sub">Personal Finance</p>
 
     <div class="nav-item active" data-view="view-dashboard">
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
