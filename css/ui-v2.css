@@ -318,3 +318,52 @@ table.ledger.wide-months tr.total-row td:first-child { white-space: nowrap; }
 @media (max-width: 640px) {
   .header-pills .pill { white-space: normal; }
 }
+
+/* ---------- Mobile fixes ---------- */
+@media (max-width: 640px) {
+
+  /* Spending: only one month is visible, so the table must fit the screen */
+  table.ledger.wide-months { min-width: 0; width: 100%; }
+  table.ledger.wide-months td { padding: 6px 4px; }
+  table.ledger.wide-months td.row-total { padding-right: 6px; }
+  table.ledger.wide-months tr.total-row td { padding-left: 6px; padding-right: 6px; }
+  table.ledger.wide-months tr.total-row td:first-child { white-space: normal; }
+
+  /* Pension II / III: rows become cards, like Brokers and Cash */
+  table.ledger.wide-pension { min-width: 0; width: 100%; }
+  table.ledger.wide-pension thead { display: none; }
+  table.ledger.wide-pension tr {
+    display: block;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    margin-bottom: 10px;
+    padding: 4px 14px;
+    background: var(--raised);
+  }
+  table.ledger.wide-pension tbody tr:hover td { background: transparent; }
+  table.ledger.wide-pension td {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    border-bottom: 1px dashed var(--line);
+    padding: 9px 0;
+    text-align: right;
+  }
+  table.ledger.wide-pension td:last-child { border-bottom: none; }
+  table.ledger.wide-pension td::before {
+    content: attr(data-label);
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 500;
+    text-align: left;
+    flex-shrink: 0;
+  }
+  table.ledger.wide-pension td input {
+    width: 60%;
+    max-width: 200px;
+    margin-left: auto;
+  }
+  table.ledger.wide-pension td.row-actions { justify-content: flex-end; }
+  table.ledger.wide-pension td.row-actions::before { content: none; }
+}
