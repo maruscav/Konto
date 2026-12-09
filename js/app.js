@@ -342,6 +342,7 @@ function toEUR(amount, currency) {
 
 const fmt0 = (n) => (n < 0 ? '- € ' : '€ ') + Math.abs(Math.round(Number(n) || 0)).toLocaleString('en-US');
 const fmtSigned = (n) => (n >= 0 ? '+ ' : '- ') + '€ ' + Math.abs(Math.round(n)).toLocaleString('en-US');
+const fmtRON = (n) => (n < 0 ? '- ' : '') + Math.abs(Math.round(Number(n) || 0)).toLocaleString('en-US') + ' RON';
 
 function portfolioTotals() {
   let inv = 0, val = 0, cash = 0, ron = 0;
@@ -662,7 +663,6 @@ function renderSpending() {
   const tbody = document.getElementById('spending-tbody');
   tbody.innerHTML = '';
  
-  // biggest cell of the year: the heat colour of every cell is relative to it
   let max = 0;
   state.categories.forEach(c => { for (let m = 1; m <= 12; m++) max = Math.max(max, state.spending[c.id]?.[m] || 0); });
   const fmtCell = (v) => v.toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 });
@@ -710,18 +710,18 @@ function renderSpending() {
   totalRow.innerHTML = totalCells;
   tbody.appendChild(totalRow);
  
-  // Pills at the top: year to date + average, and this month
+  // Pills at the top (RON)
   const now = new Date();
   const isCur = state.year === now.getFullYear();
   const monthsN = isCur ? now.getMonth() + 1 : 12;
   const barIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>';
   const calIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>';
   const ytdPill = document.getElementById('spend-ytd-pill');
-  if (ytdPill) ytdPill.innerHTML = `${barIcon}<span><strong class="amt">${fmt0(grand)}</strong> ${isCur ? 'YTD' : state.year} · <strong class="amt">${fmt0(grand / monthsN)}</strong>/mo avg</span>`;
+  if (ytdPill) ytdPill.innerHTML = `${barIcon}<span><strong class="amt">${fmtRON(grand)}</strong> ${isCur ? 'YTD' : state.year} · <strong class="amt">${fmtRON(grand / monthsN)}</strong>/mo avg</span>`;
   const monthPill = document.getElementById('spend-month-pill');
   if (monthPill) {
     monthPill.style.display = isCur ? '' : 'none';
-    monthPill.innerHTML = `${calIcon}<span><strong class="amt">${fmt0(categoryTotalForMonth(now.getMonth() + 1))}</strong> in ${now.toLocaleString('en-US', { month: 'long' })}</span>`;
+    monthPill.innerHTML = `${calIcon}<span><strong class="amt">${fmtRON(categoryTotalForMonth(now.getMonth() + 1))}</strong> in ${now.toLocaleString('en-US', { month: 'long' })}</span>`;
   }
  
   applyMobileSpendingFilter();
@@ -939,7 +939,7 @@ function renderDashboard() {
  
   renderHero();
  
-  // Stat cards
+  // Stat cards: investments and cash are EUR
   $('ov-invested').textContent = fmt0(t.val);
   setText('ov-invested-sub', netWorth ? Math.round(t.val / netWorth * 100) + '% of net worth' : '');
   $('ov-cash').textContent = fmt0(t.cash);
@@ -949,14 +949,14 @@ function renderDashboard() {
   gainEl.className = 'stat-value mono ' + (t.gain >= 0 ? 'pos' : 'neg');
   $('ov-gain-sub').innerHTML = `${t.gainPct >= 0 ? '+' : '−'}${Math.abs(t.gainPct).toFixed(1)}% on <span class="amt">${fmt0(t.inv)}</span> deposited`;
  
-  // This card is what was spent this month (income is not tracked here, so it is not "saved")
-  $('dash-pl').textContent = fmt0(d.curExpenses);
+  // Spending is entered in RON, so it is shown in RON
+  $('dash-pl').textContent = fmtRON(d.curExpenses);
   setText('dash-pl-sub', d.prevExpenses > 0
-    ? `${fmt0(d.prevExpenses)} in ${new Date(d.prevYear, d.prevMonth - 1, 1).toLocaleString('en-US', { month: 'long' })}`
+    ? `${fmtRON(d.prevExpenses)} in ${new Date(d.prevYear, d.prevMonth - 1, 1).toLocaleString('en-US', { month: 'long' })}`
     : 'Nothing logged last month');
   ovRenderCards(d);
  
-  // Where your money is: donut + account list
+  // Where your money is: donut + account list (EUR)
   const accts = [
     ...state.brokers.map(b => ({ id: b.id, name: b.name, kind: 'Investments', ccy: b.currency, eur: toEUR(b.valoare_port, b.currency) })),
     ...state.cash.map(c => ({ id: c.id, name: c.name, kind: 'Cash', ccy: c.currency, eur: toEUR(c.amount, c.currency) }))
@@ -964,7 +964,7 @@ function renderDashboard() {
   const acctTotal = accts.reduce((s, a) => s + a.eur, 0);
   const acctColor = (i) => CHART_COLORS[i % CHART_COLORS.length];
  
-  setText('accounts-count', accts.length + (accts.length === 1 ? ' account' : ' accounts'));
+  setText('accounts-count', accts.length + (accts.length === 1 ? ' account' : ' accounts') + ' · EUR');
   ovRenderDonut(accts, acctTotal, acctColor);
   $('accounts-list').innerHTML = accts.length ? accts.map((a, i) => `
     <div class="alloc-row">
@@ -973,10 +973,10 @@ function renderDashboard() {
       <div class="alloc-amount"><div>${fmt0(a.eur)}</div><div class="alloc-sub">${acctTotal ? (a.eur / acctTotal * 100).toFixed(1) : '0.0'}%</div></div>
     </div>`).join('') : '<div class="empty-state">No accounts yet. Add them under Investments.</div>';
  
-  // Spending this month vs last month
+  // Spending this month vs last month (RON)
   const prevName = new Date(d.prevYear, d.prevMonth - 1, 1).toLocaleString('en-US', { month: 'long' });
   $('dash-budget-title').textContent = `${new Date(d.curYear, d.curMonth - 1).toLocaleString('en-US', { month: 'long' })} spending`;
-  setText('dash-spend-total', fmt0(d.curExpenses));
+  setText('dash-spend-total', fmtRON(d.curExpenses));
   const pill = $('dash-spend-delta');
   const sd = ovSpendDelta(d);
   if (sd === null) {
@@ -1003,7 +1003,7 @@ function renderDashboard() {
     return `<div class="budget-row">
       <div class="budget-name">${escapeHtml(c.name)}</div>
       <div class="budget-bar"><span style="width:${(c.cur / maxCur * 100).toFixed(1)}%"></span></div>
-      <div class="budget-amount">${fmt0(c.cur)}</div>
+      <div class="budget-amount">${fmtRON(c.cur)}</div>
       <div class="budget-delta ${dir}">${txt}</div>
     </div>`;
   }).join('');
@@ -1332,7 +1332,7 @@ function renderCategoryBreakdownChart() {
   const m = new Date().getMonth() + 1;
   const rows = state.categories.map(c => ({ c, v: state.spending[c.id]?.[m] || 0 })).filter(r => r.v > 0);
   const title = document.getElementById('cat-chart-title');
-  if (title) title.textContent = `${new Date().toLocaleString('en-US', { month: 'long' })} by category`;
+  if (title) title.textContent = `${new Date().toLocaleString('en-US', { month: 'long' })} by category (RON)`;
   if (charts.categoryBreakdown) charts.categoryBreakdown.destroy();
   charts.categoryBreakdown = new Chart(ctx, {
     type: 'doughnut',

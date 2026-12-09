@@ -68,6 +68,13 @@ function ovLine(title, points, fmtValue) {
   };
 }
 
+function ovCompactRON(v) {
+  const a = Math.abs(v);
+  if (a >= 1e6) return (v / 1e6).toFixed(1).replace(/\.0$/, '') + 'M';
+  if (a >= 1e3) return (v / 1e3).toFixed(a >= 1e5 ? 0 : 1).replace(/\.0$/, '') + 'k';
+  return String(Math.round(v));
+}
+
 function ovBuildSeries(d) {
   const t = portfolioTotals();
   const hist = ovBrokerHistory(t);
@@ -77,8 +84,6 @@ function ovBuildSeries(d) {
   const invested = hist.map((h) => ({ x: ovTime(h.date), y: h.val }));
   const gain = hist.map((h) => ({ x: ovTime(h.date), y: h.val - h.inv }));
 
-  // Cash history is not stored. It is net worth minus the invested part on the same day,
-  // and only from the first broker snapshot onward.
   let j = 0;
   const cash = state.netWorth
     .filter((p) => p.snapshot_date >= first && p.snapshot_date < today)
@@ -98,17 +103,17 @@ function ovBuildSeries(d) {
   }
 
   return {
-    invested: ovLine('Invested', invested, fmt0),
-    cash: ovLine('Cash', cash, fmt0),
-    gain: ovLine('Investment gain', gain, fmtSigned),
+    invested: ovLine('Invested (EUR)', invested, fmt0),
+    cash: ovLine('Cash (EUR)', cash, fmt0),
+    gain: ovLine('Investment gain (EUR)', gain, fmtSigned),
     spent: {
-      title: 'Spent this month',
+      title: 'Spent this month (RON)',
       kind: 'bar',
       labels: months.map((m) => MONTHS[m.month - 1]),
       titles: months.map((m) => new Date(m.year, m.month - 1, 1).toLocaleString('en-US', { month: 'long', year: 'numeric' })),
       values: months.map((m) => m.total),
       spark: months.slice(-6).map((m) => m.total),
-      value: fmt0(d.curExpenses),
+      value: fmtRON(d.curExpenses),
       sub: spentSub
     }
   };
@@ -264,9 +269,10 @@ function ovDrawChart(s, tone) {
     titleFont: { size: 12, weight: '400' }, bodyFont: { size: 14, weight: '600' },
     padding: 10, displayColors: false
   };
-  const yTicks = { color: muted, font: { size: 11 }, maxTicksLimit: 5, callback: (v) => (priv ? '' : compactEUR(v)) };
 
   if (s.kind === 'bar') {
+    // spending bars are RON
+    const yTicks = { color: muted, font: { size: 11 }, maxTicksLimit: 5, callback: (v) => (priv ? '' : ovCompactRON(v)) };
     OV.chart = new Chart(ctx, {
       type: 'bar',
       data: {
@@ -281,7 +287,7 @@ function ovDrawChart(s, tone) {
         responsive: true, maintainAspectRatio: false,
         plugins: {
           legend: { display: false },
-          tooltip: { ...tooltip, callbacks: { title: (i) => s.titles[i[0].dataIndex], label: (c) => fmt0(c.parsed.y) } }
+          tooltip: { ...tooltip, callbacks: { title: (i) => s.titles[i[0].dataIndex], label: (c) => fmtRON(c.parsed.y) } }
         },
         scales: {
           x: { grid: { display: false }, border: { display: false }, ticks: { color: muted, font: { size: 11 } } },
@@ -292,6 +298,8 @@ function ovDrawChart(s, tone) {
     return;
   }
 
+  // line series are EUR
+  const yTicks = { color: muted, font: { size: 11 }, maxTicksLimit: 5, callback: (v) => (priv ? '' : compactEUR(v)) };
   const pts = s.points;
   const x0 = pts[0].x, x1 = pts[pts.length - 1].x;
   const xMin = x0 === x1 ? x0 - 864e5 : x0;

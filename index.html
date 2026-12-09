@@ -8,7 +8,7 @@
 <link rel="apple-touch-icon" href="assets/branding/apple-touch-icon.png">
 <meta name="theme-color" content="#1F2937">
 <link rel="stylesheet" href="css/style.css?v=11">
-<link rel="stylesheet" href="css/ui-v2.css?v=1">
+<link rel="stylesheet" href="css/ui-v2.css?v=2">
 <script>
   try { if (localStorage.getItem('konto-privacy-enabled') === '0') document.documentElement.classList.remove('private'); } catch (e) {}
 </script>
@@ -175,7 +175,7 @@
     <section id="view-summary" class="view">
       <div class="view-header">
         <h1>Cash flow — <span class="year-label"></span></h1>
-        <p>Income, expenses and monthly profit / loss.</p>
+        <p>Income, expenses and monthly profit / loss. All amounts in RON.</p>
       </div>
 
       <div class="stat-row">
@@ -204,11 +204,11 @@
 
       <div class="chart-grid">
         <div class="card chart-card">
-          <p class="card-title">Income vs spending</p>
+          <p class="card-title">Income vs spending (RON)</p>
           <div class="chart-wrap"><canvas id="chart-income-expense"></canvas></div>
         </div>
         <div class="card chart-card">
-          <p class="card-title">Net worth trend</p>
+          <p class="card-title">Net worth trend (EUR)</p>
           <div class="chart-wrap"><canvas id="chart-net-worth"></canvas></div>
         </div>
         <div class="card chart-card">
@@ -222,7 +222,7 @@
     <section id="view-portfolio" class="view">
       <div class="view-header">
         <h1>Investments</h1>
-        <p>Brokers and cash, converted to EUR using your saved rate.</p>
+        <p>Brokers and cash. Totals in EUR, converted with your saved rate.</p>
       </div>
 
       <div class="inv-top">
@@ -368,7 +368,7 @@
       <div class="view-header view-header-split">
         <div>
           <h1>Spending tracker — <span class="year-label"></span></h1>
-          <p>Discretionary spending by category, feeds the Expenses column in Summary.</p>
+          <p>Discretionary spending by category, feeds the Expenses column in Cash flow. All amounts in RON.</p>
         </div>
         <div class="header-pills">
           <span class="pill" id="spend-ytd-pill"></span>
@@ -380,7 +380,7 @@
         <p class="card-title">Quick add spending</p>
         <div class="quick-add-row">
           <select id="quick-add-category"></select>
-          <input type="number" step="0.01" id="quick-add-amount" placeholder="Amount"/>
+          <input type="number" step="0.01" id="quick-add-amount" placeholder="Amount (RON)"/>
           <select id="quick-add-month"></select>
           <input type="text" id="quick-add-note" placeholder="Note (optional)"/>
           <button class="save-btn" id="quick-add-btn">+ Add</button>
@@ -488,7 +488,7 @@
     <section id="view-pension" class="view">
       <div class="view-header">
         <h1>Private pension II</h1>
-        <p>Tracked separately — not included in net worth or portfolio totals.</p>
+        <p>All amounts in RON. Tracked separately, not included in net worth or portfolio totals.</p>
       </div>
 
       <div class="stat-row">
@@ -575,7 +575,7 @@
     <div class="sheet-grip" aria-hidden="true"></div>
     <p class="sheet-title" id="qa-title">Add spending</p>
     <form id="qa-form" autocomplete="off">
-      <input type="number" step="0.01" inputmode="decimal" id="qa-amount" enterkeyhint="next" placeholder="Amount" aria-label="Amount"/>
+      <input type="number" step="0.01" inputmode="decimal" id="qa-amount" enterkeyhint="next" placeholder="Amount (RON)" aria-label="Amount in RON"/>
       <select id="qa-category" aria-label="Category"></select>
       <select id="qa-month" aria-label="Month"></select>
       <input type="text" id="qa-note" enterkeyhint="done" placeholder="Note (optional)" aria-label="Note"/>
@@ -594,7 +594,7 @@
 <script src="js/vault.js?v=1"></script>
 <script src="js/vault-ui.js?v=1"></script>
 <script src="js/plan.js?v=4"></script>
-<script src="js/overview.js?v=1"></script>
-<script src="js/app.js?v=10"></script>
+<script src="js/overview.js?v=2"></script>
+<script src="js/app.js?v=11"></script>
 </body>
 </html>
