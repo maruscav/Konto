@@ -1,3 +1,5 @@
+import { refreshChartsForPrivacy } from './charts.js';
+
 // js/ui.js: privacy mode (blur amounts) and the mobile menu drawer.
 // Load this file BEFORE plan.js and app.js. app.js and plan.js call isPrivate()
 // when they build charts; this file calls refreshChartsForPrivacy() (defined in
@@ -21,7 +23,7 @@ function privacyEnabled() {
   try { return localStorage.getItem(PRIVACY_PREF_KEY) !== '0'; } catch (e) { return true; }
 }
 
-function isPrivate() { return rootEl.classList.contains('private'); }
+export function isPrivate() { return rootEl.classList.contains('private'); }
 
 let privacyIdleTimer = null;
 

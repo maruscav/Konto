@@ -1,3 +1,10 @@
+import { localIso } from '../core/state.js';
+import { CHART_COLORS, chartGridColor, chartTextColor, charts } from '../core/charts.js';
+import { compactEUR, escapeHtml, fmt, fmt0, fmtRON, fmtSigned, portfolioTotals, toEUR, withAlpha } from '../core/format.js';
+import { MONTHS, state } from '../core/state.js';
+import { isPrivate } from '../core/ui.js';
+import { openQuickSheet } from './spending.js';
+
 // js/overview.js: Overview extras.
 //  - sparklines inside the four stat cards
 //  - a chart window that opens on hover (mouse) or tap (touch), not full screen
@@ -13,7 +20,7 @@ const OV = {
   openKey: null, pinned: false, openTimer: null, closeTimer: null
 };
 
-const ovToday = () => new Date().toISOString().slice(0, 10);
+const ovToday = () => localIso();
 const ovTime = (iso) => new Date(iso).getTime();
 const ovDate = (x) => new Date(x).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 const ovMonthName = (y, m) => new Date(y, m - 1, 1).toLocaleString('en-US', { month: 'long' });
@@ -403,3 +410,314 @@ window.addEventListener('scroll', () => {
 }, { passive: true });
 
 ovBindCards();
+
+// ---------------- Net worth range helpers ----------------
+
+const RANGE_DAYS = { '1M': 30, '3M': 91, '6M': 182, '1Y': 365 };
+
+const RANGE_LABELS = {
+  '1M': 'past month', '3M': 'past 3 months', '6M': 'past 6 months',
+  '1Y': 'past 12 months', 'ALL': 'since the first snapshot'
+};
+
+// Points for the net worth chart in the selected range. When a snapshot exists
+// from before the range starts, it becomes the starting value so the line
+// begins at the edge of the range instead of mid-way.
+function netWorthRangePoints() {
+  const all = state.netWorth.map(p => ({ x: new Date(p.snapshot_date).getTime(), y: Number(p.total_eur) }));
+  const days = RANGE_DAYS[state.heroRange];
+  if (!days || !all.length) return all;
+  const cutoff = Date.now() - days * 864e5;
+  const inRange = all.filter(p => p.x >= cutoff);
+  if (!inRange.length) return [all[all.length - 1]];
+  const before = [...all].reverse().find(p => p.x < cutoff);
+  return before ? [{ x: cutoff, y: before.y }, ...inRange] : inRange;
+}
+
+function netWorthRangeChange(pts) {
+  if (pts.length < 2) return null;
+  const first = pts[0].y, last = pts[pts.length - 1].y;
+  return { abs: last - first, pct: first ? (last - first) / first * 100 : null };
+}
+
+// ---------------- Onboarding checklist (Overview) ----------------
+
+const ONB_HIDDEN_KEY = 'konto-onboarding-hidden';
+
+function renderOnboarding() {
+  const card = document.getElementById('onboarding-card');
+  if (!card) return;
+  let hidden = false;
+  try { hidden = localStorage.getItem(ONB_HIDDEN_KEY) === '1'; } catch (e) {}
+  const hasAccount = state.brokers.length > 0 || state.cash.length > 0;
+  const hasSpending = Object.values(state.spending || {}).some(byMonth => Object.values(byMonth || {}).some(v => Number(v) > 0));
+  const steps = [
+    { done: true, text: 'Protect your data' },
+    { done: hasAccount, text: 'Add a broker or cash account', go: 'view-portfolio' },
+    { done: hasSpending, text: 'Add your first spending', go: 'sheet' }
+  ];
+  if (hidden || steps.every(s => s.done)) { card.style.display = 'none'; return; }
+  card.style.display = '';
+  const box = document.getElementById('onb-steps');
+  box.innerHTML = steps.map((s, i) => `
+    <button type="button" class="onb-step ${s.done ? 'done' : ''}" data-i="${i}" ${s.done ? 'disabled' : ''}>
+      <span class="onb-dot">${s.done ? '&#10003;' : ''}</span><span>${s.text}</span>
+    </button>`).join('');
+  box.querySelectorAll('.onb-step:not(.done)').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const step = steps[Number(btn.dataset.i)];
+      if (step.go === 'sheet') openQuickSheet();
+      else document.querySelector(`.nav-item[data-view="${step.go}"]`)?.click();
+    });
+  });
+}
+
+document.getElementById('onb-hide')?.addEventListener('click', () => {
+  try { localStorage.setItem(ONB_HIDDEN_KEY, '1'); } catch (e) {}
+  document.getElementById('onboarding-card').style.display = 'none';
+});
+
+// ---------------- Dashboard ----------------
+
+export function renderDashboard() {
+  if (!state.dashboard) return;
+  const d = state.dashboard;
+  const t = portfolioTotals();
+  const netWorth = t.val + t.cash;
+  const $ = (id) => document.getElementById(id);
+  const setText = (id, txt) => { const el = $(id); if (el) el.textContent = txt; };
+ 
+  const h = new Date().getHours();
+  $('greeting').textContent = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+  $('dash-date').textContent = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+ 
+  renderHero();
+ 
+  // Stat cards: investments and cash are EUR
+  $('ov-invested').textContent = fmt0(t.val);
+  setText('ov-invested-sub', netWorth ? Math.round(t.val / netWorth * 100) + '% of net worth' : '');
+  $('ov-cash').textContent = fmt0(t.cash);
+  setText('ov-cash-sub', netWorth ? Math.round(t.cash / netWorth * 100) + '% of net worth' : '');
+  const gainEl = $('ov-gain');
+  gainEl.textContent = fmtSigned(t.gain);
+  gainEl.className = 'stat-value mono ' + (t.gain >= 0 ? 'pos' : 'neg');
+  $('ov-gain-sub').innerHTML = `${t.gainPct >= 0 ? '+' : '−'}${Math.abs(t.gainPct).toFixed(1)}% on <span class="amt">${fmt0(t.inv)}</span> deposited`;
+ 
+  // Spending is entered in RON, so it is shown in RON
+  $('dash-pl').textContent = fmtRON(d.curExpenses);
+  setText('dash-pl-sub', d.prevExpenses > 0
+    ? `${fmtRON(d.prevExpenses)} in ${new Date(d.prevYear, d.prevMonth - 1, 1).toLocaleString('en-US', { month: 'long' })}`
+    : 'Nothing logged last month');
+  ovRenderCards(d);
+ 
+  // Where your money is: donut + account list (EUR)
+  const accts = [
+    ...state.brokers.map(b => ({ id: b.id, name: b.name, kind: 'Investments', ccy: b.currency, eur: toEUR(b.valoare_port, b.currency) })),
+    ...state.cash.map(c => ({ id: c.id, name: c.name, kind: 'Cash', ccy: c.currency, eur: toEUR(c.amount, c.currency) }))
+  ].filter(a => a.eur > 0).sort((a, b) => b.eur - a.eur);
+  const acctTotal = accts.reduce((s, a) => s + a.eur, 0);
+  const acctColor = (i) => CHART_COLORS[i % CHART_COLORS.length];
+ 
+  setText('accounts-count', accts.length + (accts.length === 1 ? ' account' : ' accounts') + ' · EUR');
+  ovRenderDonut(accts, acctTotal, acctColor);
+  $('accounts-list').innerHTML = accts.length ? accts.map((a, i) => `
+    <div class="alloc-row">
+      <span class="alloc-dot" style="background:${acctColor(i)}"></span>
+      <div class="alloc-name"><div>${escapeHtml(a.name)}</div><div class="alloc-sub">${a.kind} · ${escapeHtml(a.ccy)}</div></div>
+      <div class="alloc-amount"><div>${fmt0(a.eur)}</div><div class="alloc-sub">${acctTotal ? (a.eur / acctTotal * 100).toFixed(1) : '0.0'}%</div></div>
+    </div>`).join('') : '<div class="empty-state">No accounts yet. Add them under Investments.</div>';
+ 
+  // Spending this month vs last month (RON)
+  const prevName = new Date(d.prevYear, d.prevMonth - 1, 1).toLocaleString('en-US', { month: 'long' });
+  $('dash-budget-title').textContent = `${new Date(d.curYear, d.curMonth - 1).toLocaleString('en-US', { month: 'long' })} spending`;
+  setText('dash-spend-total', fmtRON(d.curExpenses));
+  const pill = $('dash-spend-delta');
+  const sd = ovSpendDelta(d);
+  if (sd === null) {
+    pill.className = 'nw-delta';
+    pill.textContent = '';
+  } else {
+    const r = Math.round(sd);
+    pill.className = 'nw-delta ' + (sd <= 0 ? 'pos' : 'neg');   // spending less is the good direction
+    pill.textContent = r === 0 ? '0%' : `${r > 0 ? '↗ +' : '↘ −'}${Math.abs(r)}%`;
+    pill.title = `vs ${prevName} (full month)`;
+  }
+ 
+  const trendList = $('trending-list');
+  const sorted = d.categories
+    .map(c => ({ id: c.id, name: c.name, cur: d.curByCat[c.id] || 0, prev: d.prevByCat[c.id] || 0 }))
+    .filter(c => c.cur > 0 || c.prev > 0)
+    .sort((a, b) => b.cur - a.cur)
+    .slice(0, 6);
+  const maxCur = Math.max(...sorted.map(c => c.cur), 1);
+  trendList.innerHTML = !sorted.length ? '<div class="empty-state">No spending logged yet this month.</div>' : sorted.map(c => {
+    const delta = c.prev > 0 ? ((c.cur - c.prev) / c.prev * 100) : (c.cur > 0 ? 100 : 0);
+    const dir = delta > 0.5 ? 'up' : (delta < -0.5 ? 'down' : '');
+    const txt = dir === '' ? '0%' : (delta > 0 ? '+' : '−') + Math.abs(delta).toFixed(0) + '%';
+    return `<div class="budget-row">
+      <div class="budget-name">${escapeHtml(c.name)}</div>
+      <div class="budget-bar"><span style="width:${(c.cur / maxCur * 100).toFixed(1)}%"></span></div>
+      <div class="budget-amount">${fmtRON(c.cur)}</div>
+      <div class="budget-delta ${dir}">${txt}</div>
+    </div>`;
+  }).join('');
+  renderOnboarding();
+}
+
+function timeAgo(iso) {
+  const diffMs = Date.now() - new Date(iso).getTime();
+  const mins = Math.floor(diffMs / 60000);
+  if (mins < 1) return 'just now';
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  const days = Math.floor(hrs / 24);
+  if (days < 30) return `${days}d ago`;
+  return new Date(iso).toLocaleDateString();
+}
+
+// Net worth block on the Overview: value, change for the selected range, chart.
+export function renderHero() {
+  const $ = (id) => document.getElementById(id);
+  if (!$('hero-net-worth')) return;
+  const t = portfolioTotals();
+  const netWorth = t.val + t.cash;
+  $('hero-net-worth').textContent = fmt0(netWorth);
+  $('hero-net-worth-ron').textContent = fmt(netWorth * state.rate) + ' RON at ' + Number(state.rate).toFixed(2);
+
+  const pts = netWorthRangePoints();
+  const ch = netWorthRangeChange(pts);
+  const chEl = $('hero-change');
+  if (ch) {
+    chEl.className = 'nw-delta ' + (ch.abs >= 0 ? 'pos' : 'neg');
+    chEl.innerHTML = `<span class="amt">${fmtSigned(ch.abs)}</span>` + (ch.pct === null ? '' : ` (${ch.pct >= 0 ? '+' : '−'}${Math.abs(ch.pct).toFixed(1)}%)`);
+    $('hero-range-label').textContent = RANGE_LABELS[state.heroRange];
+  } else {
+    chEl.className = 'nw-delta';
+    chEl.textContent = '';
+    $('hero-range-label').textContent = 'Not enough history for this range yet';
+  }
+
+  document.querySelectorAll('#nw-range-tabs .range-tab').forEach(b => {
+    const on = b.dataset.range === state.heroRange;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+
+  renderHeroChart(pts);
+}
+
+function renderHeroChart(pts) {
+  const ctx = document.getElementById('chart-networth-hero');
+  if (!ctx) return;
+  if (charts.heroSparkline) { charts.heroSparkline.destroy(); charts.heroSparkline = null; }
+  if (!pts.length) return;
+
+  const css = getComputedStyle(document.documentElement);
+  const token = (name, fallback) => css.getPropertyValue(name).trim() || fallback;
+  const accent = token('--accent', '#7AA2F7');
+  const surface = token('--surface', '#151820');
+  const raised = token('--raised', '#1B1F27');
+  const line = token('--line', '#232833');
+  const lineStrong = token('--line-strong', '#4A5262');
+  const text = token('--text', '#E9ECF1');
+  const muted = chartTextColor();
+
+  const first = pts[0], last = pts[pts.length - 1];
+  const spanDays = (last.x - first.x) / 864e5;
+  const xMin = first.x === last.x ? first.x - 864e5 : first.x;
+  const xMax = first.x === last.x ? last.x + 864e5 : last.x;
+  const tickLabel = (v) => new Date(v).toLocaleDateString('en-GB',
+    spanDays > 270 ? { month: 'short', year: '2-digit' } : { day: 'numeric', month: 'short' });
+
+  charts.heroSparkline = new Chart(ctx, {
+    type: 'line',
+    data: {
+      datasets: [
+        {
+          label: 'Net worth',
+          data: pts,
+          borderColor: accent,
+          borderWidth: 2.5,
+          tension: 0.2,
+          fill: true,
+          backgroundColor: (c) => {
+            const area = c.chart.chartArea;
+            if (!area) return 'transparent';
+            const g = c.chart.ctx.createLinearGradient(0, area.top, 0, area.bottom);
+            g.addColorStop(0, withAlpha(accent, 0.26));
+            g.addColorStop(1, withAlpha(accent, 0));
+            return g;
+          },
+          pointRadius: pts.map((_, i) => (i === pts.length - 1 ? 6 : 0)),
+          pointBackgroundColor: accent,
+          pointBorderColor: surface,
+          pointBorderWidth: 3,
+          pointHoverRadius: 6,
+          pointHoverBackgroundColor: accent,
+          pointHoverBorderColor: surface,
+          pointHoverBorderWidth: 3
+        },
+        {
+          label: 'Start of period',
+          data: [{ x: xMin, y: first.y }, { x: xMax, y: first.y }],
+          borderColor: lineStrong,
+          borderWidth: 1,
+          borderDash: [4, 5],
+          pointRadius: 0,
+          pointHoverRadius: 0,
+          fill: false
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'nearest', axis: 'x', intersect: false },
+      layout: { padding: { top: 8, right: 12 } },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          enabled: !isPrivate(),
+          filter: (item) => item.datasetIndex === 0,
+          backgroundColor: raised,
+          borderColor: line,
+          borderWidth: 1,
+          titleColor: muted,
+          bodyColor: text,
+          titleFont: { size: 12, weight: '400' },
+          bodyFont: { size: 14, weight: '600' },
+          padding: 10,
+          displayColors: false,
+          callbacks: {
+            title: (items) => new Date(items[0].parsed.x).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }),
+            label: (c) => fmt0(c.parsed.y)
+          }
+        }
+      },
+      scales: {
+        x: {
+          type: 'linear',
+          min: xMin,
+          max: xMax,
+          grid: { display: false },
+          border: { display: false },
+          ticks: { color: muted, font: { size: 11 }, maxTicksLimit: 6, maxRotation: 0, callback: tickLabel }
+        },
+        y: {
+          grace: '10%',
+          grid: { color: line },
+          border: { display: false },
+          ticks: { color: muted, font: { size: 11 }, maxTicksLimit: 6, callback: (v) => (isPrivate() ? '' : compactEUR(v)) }
+        }
+      }
+    }
+  });
+}
+
+document.querySelectorAll('#nw-range-tabs .range-tab').forEach(btn => {
+  btn.addEventListener('click', () => {
+    state.heroRange = btn.dataset.range;
+    renderHero();
+  });
+});

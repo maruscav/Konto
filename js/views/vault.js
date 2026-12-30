@@ -1,3 +1,7 @@
+import { localIso } from '../core/state.js';
+import { sb, session, uid } from '../core/state.js';
+import { vault, vaultChangePassphrase, vaultCreate, vaultFetchKeyRow, vaultForgetRemembered, vaultIsMigrated, vaultIsUnlocked, vaultLoadRemembered, vaultMarkMigrated, vaultMigrate, vaultNewRecoveryKey, vaultRecover, vaultRemember, vaultRemovePlaintext, vaultScanPlaintext, vaultUnlockWithPassphrase, vaultVerify } from '../core/vault.js';
+
 // js/vault-ui.js: screens for encryption (setup, recovery key, unlock, recover,
 // migration) and the Settings card. Load AFTER vault.js, BEFORE plan.js / app.js.
 // app.js calls vaultGate() before it shows any data.
@@ -9,7 +13,7 @@ function vShow(html) {
   vById('vault-body').innerHTML = html;
   vById('vault-screen').style.display = 'flex';
 }
-function vHide() { vById('vault-screen').style.display = 'none'; }
+export function vHide() { vById('vault-screen').style.display = 'none'; }
 
 function vMsg(text, bad) {
   const m = vById('v-msg');
@@ -47,7 +51,7 @@ function vDownload(name, text) {
 
 function vRecoveryFileText(key) {
   const email = (typeof session !== 'undefined' && session && session.user && session.user.email) || '';
-  return `Konto recovery key\nAccount: ${email}\nCreated: ${new Date().toISOString().slice(0, 10)}\n\n${key}\n\n` +
+  return `Konto recovery key\nAccount: ${email}\nCreated: ${localIso()}\n\n${key}\n\n` +
     'This key restores access to your data if you forget your passphrase.\n' +
     'Keep it somewhere private and safe. It cannot be reset or recovered by anyone else.\n';
 }
@@ -251,7 +255,7 @@ async function stepMigrate() {
 }
 
 // Called by app.js before any data is loaded. Resolves when data can be read.
-async function vaultGate() {
+export async function vaultGate() {
   if (vaultIsUnlocked() && vault.userId === uid() && vaultIsMigrated()) return true;
   vShow('<h2 class="vault-title">Opening your data</h2><p class="vault-text">One moment...</p>');
   try {

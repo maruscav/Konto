@@ -1,3 +1,5 @@
+import { sb, uid } from './state.js';
+
 // js/vault.js: end-to-end encryption core.
 // Load AFTER ui.js and BEFORE plan.js / app.js.
 //
@@ -27,7 +29,7 @@ const PLAINTEXT_TABLES = [
   'invest_plan_settings', 'invest_plan_entries', 'invest_plan_changes'
 ];
 
-const vault = { key: null, row: null, userId: null, onWarn: (msg) => console.warn(msg) };
+export const vault = { key: null, row: null, userId: null, unreadable: new Set(), onWarn: (msg) => console.warn(msg) };
 
 const vEnc = new TextEncoder();
 const vDec = new TextDecoder();
@@ -107,7 +109,7 @@ function vUnwrap(wrappedB64, ivB64, kek, extractable) {
   );
 }
 
-async function vaultFetchKeyRow() {
+export async function vaultFetchKeyRow() {
   const { data, error } = await sb.from(KEYS_TABLE).select('*').eq('user_id', uid()).maybeSingle();
   if (error) throw new Error(error.message);
   vault.row = data || null;
@@ -115,11 +117,11 @@ async function vaultFetchKeyRow() {
   return vault.row;
 }
 
-function vaultIsUnlocked() { return !!vault.key; }
-function vaultIsMigrated() { return !!(vault.row && vault.row.migrated_at); }
+export function vaultIsUnlocked() { return !!vault.key; }
+export function vaultIsMigrated() { return !!(vault.row && vault.row.migrated_at); }
 
 // First-time setup. Returns the recovery key to show to the user once.
-async function vaultCreate(passphrase) {
+export async function vaultCreate(passphrase) {
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const recoveryBytes = crypto.getRandomValues(new Uint8Array(32));
   const dk = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']);
@@ -139,7 +141,7 @@ async function vaultCreate(passphrase) {
   return vFormatRecoveryKey(recoveryBytes);
 }
 
-async function vaultUnlockWithPassphrase(passphrase) {
+export async function vaultUnlockWithPassphrase(passphrase) {
   await vaultFetchKeyRow();
   const r = vault.row;
   const kek = await vPassphraseKEK(passphrase, vUnB64(r.salt), r.kdf_iterations);
@@ -151,7 +153,7 @@ async function vaultUnlockWithPassphrase(passphrase) {
 }
 
 // Recovery: unwrap with the recovery key, then protect DK with a NEW passphrase.
-async function vaultRecover(recoveryKeyText, newPassphrase) {
+export async function vaultRecover(recoveryKeyText, newPassphrase) {
   await vaultFetchKeyRow();
   const r = vault.row;
   const recBytes = vUnBase32(recoveryKeyText);
@@ -188,13 +190,13 @@ async function vExtractableDkFromPassphrase(passphrase) {
   }
 }
 
-async function vaultChangePassphrase(oldPassphrase, newPassphrase) {
+export async function vaultChangePassphrase(oldPassphrase, newPassphrase) {
   const dk = await vExtractableDkFromPassphrase(oldPassphrase);
   await vSetPassphrase(dk, newPassphrase);
 }
 
 // Replaces the recovery key (the old one stops working). Needs the passphrase.
-async function vaultNewRecoveryKey(passphrase) {
+export async function vaultNewRecoveryKey(passphrase) {
   const dk = await vExtractableDkFromPassphrase(passphrase);
   const recBytes = crypto.getRandomValues(new Uint8Array(32));
   const w = await vWrap(dk, await vRecoveryKEK(recBytes));
@@ -206,7 +208,7 @@ async function vaultNewRecoveryKey(passphrase) {
   return vFormatRecoveryKey(recBytes);
 }
 
-async function vaultMarkMigrated() {
+export async function vaultMarkMigrated() {
   const { error } = await sb.from(KEYS_TABLE).update({ migrated_at: new Date().toISOString() }).eq('user_id', uid());
   if (error) throw new Error(error.message);
   await vaultFetchKeyRow();
@@ -225,7 +227,7 @@ function vIdb() {
   });
 }
 
-async function vaultRemember() {
+export async function vaultRemember() {
   try {
     const d = await vIdb();
     await new Promise((resolve, reject) => {
@@ -237,7 +239,7 @@ async function vaultRemember() {
   } catch (e) { return false; }
 }
 
-async function vaultLoadRemembered() {
+export async function vaultLoadRemembered() {
   try {
     const d = await vIdb();
     const item = await new Promise((resolve, reject) => {
@@ -252,7 +254,7 @@ async function vaultLoadRemembered() {
 }
 
 // Forget only the copy stored on this device (the session keeps working).
-async function vaultForgetRemembered() {
+export async function vaultForgetRemembered() {
   try {
     const d = await vIdb();
     await new Promise((resolve, reject) => {
@@ -264,7 +266,7 @@ async function vaultForgetRemembered() {
 }
 
 // Sign-out: drop the key from memory and from this device.
-async function vaultForget() {
+export async function vaultForget() {
   vault.key = null;
   vault.row = null;
   await vaultForgetRemembered();
@@ -335,6 +337,7 @@ async function vFetchRecords(kind, id) {
     try { out.push(await vDecryptRecord(kind, r)); } catch (e) { failed++; }
   }
   if (failed) {
+    vault.unreadable.add(kind);
     vault.onWarn(`${failed} ${kind} record${failed === 1 ? '' : 's'} could not be decrypted and are hidden. Check that you are using the right passphrase.`);
     if (id !== undefined && id !== null) throw new Error('A record exists but could not be decrypted.');
   }
@@ -400,7 +403,14 @@ class VaultQuery {
   single() { this.mode = 'single'; return this; }
   maybeSingle() { this.mode = 'maybe'; return this; }
 
-  then(resolve, reject) { return this._run().then(resolve, reject); }
+  throwOnError() { this.strict = true; return this; }
+  then(resolve, reject) {
+    return this._run().then((res) => {
+      if (res.error && this.strict) throw new Error(res.error.message);
+      if (res.error && this.op !== 'select') vault.onWarn(`Could not save (${res.error.message}). Reload to see what is stored.`);
+      return res;
+    }).then(resolve, reject);
+  }
 
   _matching(rows) { return rows.filter((r) => this.filters.every((f) => f(r))); }
 
@@ -472,7 +482,7 @@ class VaultQuery {
   }
 }
 
-const db = { from: (kind) => new VaultQuery(kind) };
+export const db = { from: (kind) => new VaultQuery(kind) };
 
 // ---------------- Migration from the old plain-text tables ----------------
 
@@ -499,7 +509,7 @@ async function vReadPlainTable(table) {
 }
 
 // Counts rows in each old table without changing anything.
-async function vaultScanPlaintext() {
+export async function vaultScanPlaintext() {
   const counts = {};
   let total = 0;
   for (const t of PLAINTEXT_TABLES) {
@@ -520,7 +530,7 @@ function vStable(v) {
 
 // Copies every old row into the encrypted store. Idempotent: running it again
 // overwrites the same slots with the same content. The old tables are not touched.
-async function vaultMigrate(onProgress) {
+export async function vaultMigrate(onProgress) {
   vRequireKey();
   let done = 0;
   for (const t of PLAINTEXT_TABLES) {
@@ -533,7 +543,7 @@ async function vaultMigrate(onProgress) {
 
 // Reads everything back from the encrypted store and compares it with the old
 // tables, row by row. ok === true only if every row matches exactly.
-async function vaultVerify() {
+export async function vaultVerify() {
   vRequireKey();
   const problems = [];
   let checked = 0;
@@ -553,7 +563,7 @@ async function vaultVerify() {
 
 // Deletes the old plain-text rows of this user. Re-verifies first and refuses
 // if anything differs.
-async function vaultRemovePlaintext() {
+export async function vaultRemovePlaintext() {
   const v = await vaultVerify();
   if (!v.ok) throw new Error('Verification failed, nothing was deleted: ' + v.problems.slice(0, 3).join('; '));
   for (const t of PLAINTEXT_TABLES) {
@@ -564,7 +574,7 @@ async function vaultRemovePlaintext() {
 }
 
 // Removes every encrypted record and the key row (used when deleting the account).
-async function vaultDestroyRemote() {
+export async function vaultDestroyRemote() {
   await sb.from(ENC_TABLE).delete().eq('user_id', uid());
   await sb.from(KEYS_TABLE).delete().eq('user_id', uid());
 }

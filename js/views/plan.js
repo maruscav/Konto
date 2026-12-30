@@ -1,3 +1,9 @@
+import { chartBaseOptions } from '../core/charts.js';
+import { fmt, fmt0, fmtSigned, showUndoToast } from '../core/format.js';
+import { uid } from '../core/state.js';
+import { isPrivate } from '../core/ui.js';
+import { db } from '../core/vault.js';
+
 // js/plan.js: "Plan vs actual" for the Investments view.
 // Load this file BEFORE app.js. It only uses app.js globals when its functions
 // run (sb, uid, fmt, fmt0, fmtSigned, showUndoToast, chartBaseOptions), so the
@@ -89,11 +95,11 @@ function planLatestMonth() {
 
 // ---------- Load / save ----------
 
-async function loadPlan() {
+export async function loadPlan() {
   const [{ data: s }, { data: e }, { data: ch }] = await Promise.all([
-    db.from('invest_plan_settings').select('*').eq('user_id', uid()).maybeSingle(),
-    db.from('invest_plan_entries').select('*').eq('user_id', uid()),
-    db.from('invest_plan_changes').select('*').eq('user_id', uid()).order('from_date')
+    db.from('invest_plan_settings').select('*').eq('user_id', uid()).maybeSingle().throwOnError(),
+    db.from('invest_plan_entries').select('*').eq('user_id', uid()).throwOnError(),
+    db.from('invest_plan_changes').select('*').eq('user_id', uid()).order('from_date').throwOnError()
   ]);
   plan.settings = s || null;
   planSetYears(s && s.plan_years);
@@ -236,7 +242,7 @@ planEl('plan-chg-add').addEventListener('click', async () => {
   planEl('plan-chg-amount').value = '';
 });
 
-function renderPlan() {
+export function renderPlan() {
   if (!planEl('plan-card')) return;
   renderPlanChanges();
   const s = plan.settings;
