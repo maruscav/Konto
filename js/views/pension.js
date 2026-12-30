@@ -105,3 +105,14 @@ PENSIONS.forEach((cfg) => {
     renderPensionFor(cfg);
   });
 });
+
+document.querySelectorAll('.pension-tabs .range-tab').forEach((tab) => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.pension-tabs .range-tab').forEach((b) => {
+      b.classList.toggle('active', b === tab);
+      b.setAttribute('aria-pressed', b === tab ? 'true' : 'false');
+    });
+    document.querySelectorAll('.pension-panel').forEach((p) => { p.hidden = p.id !== `panel-${tab.dataset.pension}`; });
+    renderPensionChart();
+  });
+});

@@ -1,6 +1,6 @@
 import { localIso } from '../core/state.js';
 import { vault } from '../core/vault.js';
-import { CHART_COLORS, chartBaseOptions, renderNetWorthChart } from '../core/charts.js';
+import { CHART_COLORS, chartBaseOptions,  } from '../core/charts.js';
 import { escapeHtml, fmt, fmt0, fmtSigned, portfolioTotals, showUndoToast, toEUR } from '../core/format.js';
 import { state, uid } from '../core/state.js';
 import { db } from '../core/vault.js';
@@ -182,7 +182,6 @@ async function snapshotNetWorth(totalEUR) {
   if (data) {
     const idx = state.netWorth.findIndex(s => s.snapshot_date === today);
     if (idx >= 0) state.netWorth[idx] = data; else state.netWorth.push(data);
-    renderNetWorthChart();
     renderHero();
   } else {
     lastSnapshotValue = null;   // failed: try again on the next render

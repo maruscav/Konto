@@ -1,3 +1,4 @@
+import { vaultForgetRemembered } from './core/vault.js';
 import { vault } from './core/vault.js';
 import { renderCharts } from './core/charts.js';
 import { loadAll, loadCategoriesAndSpending, loadDashboardData, loadIncome, renderAll } from './core/data.js';
@@ -47,6 +48,12 @@ async function initAuth() {
     if (error) msg.textContent = error.message;
   });
 
+  // Lock: forget the key on this device and reload, so the passphrase is needed again.
+  document.getElementById('lock-now-btn').addEventListener('click', async () => {
+    await vaultForgetRemembered();
+    window.location.reload();
+  });
+
   document.getElementById('sign-out-btn').addEventListener('click', async () => {
     await sb.auth.signOut();
   });
@@ -89,7 +96,7 @@ document.querySelectorAll('.nav-item').forEach(item => {
     if (item.dataset.view === 'view-summary') renderCharts();
     if (item.dataset.view === 'view-portfolio') { renderBrokerHistoryChart(); renderInvestmentsOverview(); renderPlan(); }
     if (item.dataset.view === 'view-dashboard') { try { await loadDashboardData(); renderDashboard(); } catch (e) { vault.onWarn('Could not refresh the overview.'); } }
-    if (item.dataset.view === 'view-pension' || item.dataset.view === 'view-pension3') renderPensionChart();
+    if (item.dataset.view === 'view-pension') renderPensionChart();
   });
 });
 

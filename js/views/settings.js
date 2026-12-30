@@ -15,9 +15,6 @@ document.getElementById('save-rate-btn').addEventListener('click', async () => {
   hint.textContent = 'Saved.'; setTimeout(() => hint.textContent = '', 1500);
 });
 
-document.getElementById('settings-signout-btn').addEventListener('click', async () => {
-  await sb.auth.signOut();
-});
 
 function renderDeleteAccountButton() {
   const flow = document.getElementById('delete-account-flow');

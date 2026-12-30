@@ -1438,3 +1438,7 @@ table.ledger.wide-months tr.total-row td:first-child { white-space: nowrap; }
 
 /* RON amounts are longer than EUR ones */
 .budget-amount { width: auto; min-width: 96px; white-space: nowrap; }
+/* Pension tabs */
+.pension-tabs { width: fit-content; margin-bottom: 16px; }
+.pension-note { color: var(--muted); margin: 0 0 16px; }
+@media (max-width: 640px) { .pension-tabs { width: 100%; } }

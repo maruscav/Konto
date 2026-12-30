@@ -6,7 +6,7 @@ import { renderDashboard, renderHero } from '../views/overview.js';
 import { renderPensionChart } from '../views/pension.js';
 import { renderPlan } from '../views/plan.js';
 
-export let charts = { incomeExpense: null, netWorth: null, categoryBreakdown: null, heroSparkline: null };
+export let charts = { incomeExpense: null, categoryBreakdown: null, heroSparkline: null };
 
 // ---------------- Charts ----------------
 
@@ -20,7 +20,6 @@ function colorForCategory(catId) {
 
 export function renderCharts() {
   renderIncomeExpenseChart();
-  renderNetWorthChart();
   renderCategoryBreakdownChart();
 }
 
@@ -38,35 +37,6 @@ function renderIncomeExpenseChart() {
         { label: 'Income', data: income, backgroundColor: '#1fa15a', borderRadius: 4, maxBarThickness: 18 },
         { label: 'Expenses', data: expenses, backgroundColor: '#ff5c5c', borderRadius: 4, maxBarThickness: 18 }
       ]
-    },
-    options: chartBaseOptions()
-  });
-}
-
-export function renderNetWorthChart() {
-  const ctx = document.getElementById('chart-net-worth');
-  if (!ctx) return;
-  const points = state.netWorth;
-  if (charts.netWorth) charts.netWorth.destroy();
-  if (!points.length) {
-    charts.netWorth = null;
-    ctx.getContext('2d').clearRect(0, 0, ctx.width, ctx.height);
-    return;
-  }
-  charts.netWorth = new Chart(ctx, {
-    type: 'line',
-    data: {
-      labels: points.map(p => p.snapshot_date),
-      datasets: [{
-        label: 'Net worth (EUR)',
-        data: points.map(p => Number(p.total_eur)),
-        borderColor: '#7AA2F7',
-        backgroundColor: 'rgba(122,162,247,0.10)',
-        fill: true,
-        tension: 0.3,
-        pointRadius: points.length > 1 ? 2 : 4,
-        pointBackgroundColor: '#7AA2F7'
-      }]
     },
     options: chartBaseOptions()
   });

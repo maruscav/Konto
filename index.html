@@ -75,10 +75,7 @@
       Spending</div>
     <div class="nav-item" data-view="view-pension">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10l9-6 9 6"/><path d="M5 10v8M10 10v8M14 10v8M19 10v8"/><path d="M3 20h18"/></svg>
-      Pension II</div>
-    <div class="nav-item" data-view="view-pension3">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10l9-6 9 6"/><path d="M5 10v8M10 10v8M14 10v8M19 10v8"/><path d="M3 20h18"/></svg>
-      Pension III</div>
+      Pension</div>
     <div class="nav-item" data-view="view-settings">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>
       Settings</div>
@@ -86,6 +83,7 @@
     <div class="sidebar-footer">
       <div class="rate-line">EUR/RON <span class="mono" id="rate-input-display"></span></div>
       <button type="button" class="privacy-toggle-btn" aria-pressed="true"><span class="privacy-label">Show numbers</span></button>
+      <button type="button" id="lock-now-btn">Lock now</button>
       <button class="theme-toggle-btn">Dark mode</button>
       <button id="sign-out-btn">Sign out</button>
     </div>
@@ -194,10 +192,6 @@
         <div class="card chart-card">
           <p class="card-title">Income vs spending (RON)</p>
           <div class="chart-wrap"><canvas id="chart-income-expense"></canvas></div>
-        </div>
-        <div class="card chart-card">
-          <p class="card-title">Net worth trend (EUR)</p>
-          <div class="chart-wrap"><canvas id="chart-net-worth"></canvas></div>
         </div>
         <div class="card chart-card">
           <p class="card-title"><span id="cat-chart-title">By category</span></p>
@@ -423,18 +417,6 @@
       </div>
 
       <div class="card" style="max-width:420px;">
-        <p class="card-title">Account</p>
-        <p style="color:var(--muted); font-size:12.5px; margin-top:-8px;">
-          Quick actions for this device. Numbers are hidden every time the app opens, locks, or sits idle for a minute.
-        </p>
-        <div style="display:flex; gap:10px; flex-wrap:wrap;">
-          <button type="button" class="add-row-btn privacy-toggle-btn" aria-pressed="true"><span class="privacy-label">Show numbers</span></button>
-          <button class="add-row-btn theme-toggle-btn">Dark mode</button>
-          <button class="add-row-btn" id="settings-signout-btn">Sign out</button>
-        </div>
-      </div>
-
-      <div class="card" style="max-width:420px;">
         <p class="card-title">Encryption</p>
         <div id="vault-settings-body"></div>
       </div>
@@ -461,12 +443,16 @@
     </section>
 
     <!-- ---------- Pension view ---------- -->
-    <!-- ---------- Pension II view ---------- -->
     <section id="view-pension" class="view">
       <div class="view-header">
-        <h1>Private pension II</h1>
-        <p>All amounts in RON. Tracked separately, not included in net worth or portfolio totals.</p>
+        <h1>Private pension</h1>
       </div>
+      <div class="range-tabs pension-tabs" role="group" aria-label="Pension pillar">
+        <button type="button" class="range-tab active" data-pension="pension" aria-pressed="true">Pillar II</button>
+        <button type="button" class="range-tab" data-pension="pension3" aria-pressed="false">Pillar III</button>
+      </div>
+      <div class="pension-panel" id="panel-pension">
+      <p class="pension-note">All amounts in RON. Tracked separately, not included in net worth or portfolio totals.</p>
 
       <div class="stat-row">
         <div class="stat-card"><div class="stat-label">Net value (latest)</div><div class="stat-value mono" id="pension-latest-neta">0.00</div></div>
@@ -490,14 +476,9 @@
         </table>
         </div>
       </div>
-    </section>
-
-    <!-- ---------- Pension III view ---------- -->
-    <section id="view-pension3" class="view">
-      <div class="view-header">
-        <h1>Private pension III</h1>
-        <p>Tracked separately — not included in net worth or portfolio totals.</p>
-      </div>
+    </div>
+      <div class="pension-panel" id="panel-pension3" hidden>
+      <p class="pension-note">Tracked separately — not included in net worth or portfolio totals.</p>
 
       <div class="stat-row">
         <div class="stat-card"><div class="stat-label">Net value (latest)</div><div class="stat-value mono" id="pension3-latest-neta">0.00</div></div>
@@ -521,6 +502,7 @@
         </table>
         </div>
       </div>
+    </div>
     </section>
 
   </main>
@@ -567,6 +549,6 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="js/supabase-config.js"></script>
-<script type="module" src="js/main.js?v=12"></script>
+<script type="module" src="js/main.js?v=13"></script>
 </body>
 </html>
